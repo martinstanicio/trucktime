@@ -15,7 +15,7 @@ from fast_alpr import ALPR
 import numpy as np
 import structlog
 
-from trucktime.plate_validator import PlateValidationResult, resolve_plate
+from src.plate_validator import PlateValidationResult, resolve_plate
 
 logger = structlog.get_logger(__name__)
 

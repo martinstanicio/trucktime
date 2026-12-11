@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from trucktime.camera import RtspCameraReader
+from src.camera import RtspCameraReader
 
 
 def _make_frame(value: int, shape: tuple[int, int, int] = (48, 64, 3)) -> np.ndarray:
@@ -24,8 +24,8 @@ def test_capture_burst_returns_frames() -> None:
     cap.read.side_effect = [(True, f) for f in frames]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", return_value=cap) as vc_cls,
-        patch("trucktime.camera.time.sleep") as sleep_mock,
+        patch("src.camera.cv2.VideoCapture", return_value=cap) as vc_cls,
+        patch("src.camera.time.sleep") as sleep_mock,
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -62,8 +62,8 @@ def test_capture_burst_closes_capture_after_burst_and_sets_timeouts() -> None:
     cap2.read.side_effect = [(True, f) for f in burst2]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", side_effect=[cap1, cap2]) as vc_cls,
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.cv2.VideoCapture", side_effect=[cap1, cap2]) as vc_cls,
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -128,11 +128,11 @@ def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:
 
     with (
         patch(
-            "trucktime.camera.cv2.VideoCapture",
+            "src.camera.cv2.VideoCapture",
             side_effect=[closed_cap, closed_cap, closed_cap, good_cap, good_cap],
         ) as vc_cls,
-        patch("trucktime.camera.time.monotonic", side_effect=mono_times),
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.time.monotonic", side_effect=mono_times),
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -200,10 +200,10 @@ def test_capture_burst_detects_frozen_stream() -> None:
 
     with (
         patch(
-            "trucktime.camera.cv2.VideoCapture",
+            "src.camera.cv2.VideoCapture",
             side_effect=[frozen_cap, recovered_cap],
         ) as vc_cls,
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -245,8 +245,8 @@ def test_capture_burst_detects_frozen_stream_single_frame() -> None:
     cap3.read.side_effect = [(True, frame_b.copy())]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", side_effect=[cap1, cap2, cap3]) as vc_cls,
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.cv2.VideoCapture", side_effect=[cap1, cap2, cap3]) as vc_cls,
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -277,8 +277,8 @@ def test_close_releases_capture() -> None:
     cap.read.side_effect = [(True, _make_frame(1)), (True, _make_frame(2))]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", return_value=cap),
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.cv2.VideoCapture", return_value=cap),
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(rtsp_url="rtsp://cam.local/stream", frames_per_scan=2)
         assert reader.capture_burst() is not None
@@ -297,8 +297,8 @@ def test_capture_burst_returns_none_on_grab_failure() -> None:
     cap.grab.side_effect = [True, False]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", return_value=cap),
-        patch("trucktime.camera.time.monotonic", side_effect=[50.0, 50.0]),
+        patch("src.camera.cv2.VideoCapture", return_value=cap),
+        patch("src.camera.time.monotonic", side_effect=[50.0, 50.0]),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",
@@ -324,8 +324,8 @@ def test_capture_burst_handles_non_contiguous_frames() -> None:
     cap.read.side_effect = [(True, sliced1), (True, sliced2)]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", return_value=cap),
-        patch("trucktime.camera.time.sleep"),
+        patch("src.camera.cv2.VideoCapture", return_value=cap),
+        patch("src.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
             rtsp_url="rtsp://cam.local/stream",

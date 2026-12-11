@@ -40,7 +40,8 @@ def test_capture_burst_returns_frames() -> None:
     for got, expected in zip(result, frames, strict=True):
         assert np.array_equal(got, expected)
 
-    vc_cls.assert_called_once_with("rtsp://cam.local/stream")
+    vc_cls.assert_called_once()
+    assert vc_cls.call_args.args[0] == "rtsp://cam.local/stream"
     assert cap.grab.call_count == 5
     assert cap.read.call_count == 3
     assert sleep_mock.call_count == 2
@@ -80,17 +81,25 @@ def test_capture_burst_closes_capture_after_burst_and_sets_timeouts() -> None:
     assert cap1.grab.call_count == 2
     assert cap2.grab.call_count == 2
 
-    expected_calls = []
+    expected_params: list[int] = []
     for prop_name, value in (
         ("CAP_PROP_OPEN_TIMEOUT_MSEC", 5000),
         ("CAP_PROP_READ_TIMEOUT_MSEC", 5000),
-        ("CAP_PROP_BUFFERSIZE", 1),
     ):
         prop_id = getattr(cv2, prop_name, None)
         if prop_id is not None:
-            expected_calls.append(call(prop_id, value))
-    assert expected_calls
-    cap1.set.assert_has_calls(expected_calls, any_order=True)
+            expected_params.extend([prop_id, value])
+    assert expected_params
+    expected_api = getattr(cv2, "CAP_FFMPEG", getattr(cv2, "CAP_ANY", 0))
+    vc_cls.assert_has_calls(
+        [
+            call("rtsp://cam.local/stream", expected_api, expected_params),
+            call("rtsp://cam.local/stream", expected_api, expected_params),
+        ]
+    )
+    buffersize_prop = getattr(cv2, "CAP_PROP_BUFFERSIZE", None)
+    if buffersize_prop is not None:
+        cap1.set.assert_called_once_with(buffersize_prop, 1)
 
 
 def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:

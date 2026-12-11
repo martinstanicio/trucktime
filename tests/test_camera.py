@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
+import cv2
 import numpy as np
 import pytest
 
@@ -46,16 +47,21 @@ def test_capture_burst_returns_frames() -> None:
     sleep_mock.assert_called_with(0.3)
 
 
-def test_capture_burst_reuses_open_capture_across_scans() -> None:
+def test_capture_burst_closes_capture_after_burst_and_sets_timeouts() -> None:
     burst1 = [_make_frame(1), _make_frame(2)]
     burst2 = [_make_frame(3), _make_frame(4)]
-    cap = MagicMock()
-    cap.isOpened.return_value = True
-    cap.grab.return_value = True
-    cap.read.side_effect = [(True, f) for f in burst1 + burst2]
+    cap1 = MagicMock()
+    cap1.isOpened.return_value = True
+    cap1.grab.return_value = True
+    cap1.read.side_effect = [(True, f) for f in burst1]
+
+    cap2 = MagicMock()
+    cap2.isOpened.return_value = True
+    cap2.grab.return_value = True
+    cap2.read.side_effect = [(True, f) for f in burst2]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", return_value=cap) as vc_cls,
+        patch("trucktime.camera.cv2.VideoCapture", side_effect=[cap1, cap2]) as vc_cls,
         patch("trucktime.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
@@ -65,11 +71,26 @@ def test_capture_burst_reuses_open_capture_across_scans() -> None:
             flush_grabs=2,
         )
         res1 = reader.capture_burst()
+        cap1.release.assert_called_once()
         res2 = reader.capture_burst()
+        cap2.release.assert_called_once()
 
     assert res1 is not None and res2 is not None
-    assert vc_cls.call_count == 1
-    assert cap.grab.call_count == 4
+    assert vc_cls.call_count == 2
+    assert cap1.grab.call_count == 2
+    assert cap2.grab.call_count == 2
+
+    expected_calls = []
+    for prop_name, value in (
+        ("CAP_PROP_OPEN_TIMEOUT_MSEC", 5000),
+        ("CAP_PROP_READ_TIMEOUT_MSEC", 5000),
+        ("CAP_PROP_BUFFERSIZE", 1),
+    ):
+        prop_id = getattr(cv2, prop_name, None)
+        if prop_id is not None:
+            expected_calls.append(call(prop_id, value))
+    assert expected_calls
+    cap1.set.assert_has_calls(expected_calls, any_order=True)
 
 
 def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:
@@ -94,12 +115,12 @@ def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:
     # 5. t=126 -> before 127, skips VideoCapture
     # 6. t=127 -> retry allowed, succeeds & resets backoff
     # 7. Next failure after reset uses initial 5s delay again (t=200 -> 205)
-    mono_times = [100.0, 100.0, 104.0, 105.0, 105.0, 115.0, 115.0, 126.0, 127.0, 200.0]
+    mono_times = [100.0, 100.0, 104.0, 105.0, 105.0, 115.0, 115.0, 126.0, 127.0, 200.0, 200.0]
 
     with (
         patch(
             "trucktime.camera.cv2.VideoCapture",
-            side_effect=[closed_cap, closed_cap, closed_cap, good_cap],
+            side_effect=[closed_cap, closed_cap, closed_cap, good_cap, good_cap],
         ) as vc_cls,
         patch("trucktime.camera.time.monotonic", side_effect=mono_times),
         patch("trucktime.camera.time.sleep"),
@@ -144,7 +165,7 @@ def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:
         # Simulate read() returning (False, None) mid-session: closes capture and restarts backoff at 5s
         good_cap.read.side_effect = [(True, _make_frame(5)), (False, None)]
         assert reader.capture_burst() is None
-        good_cap.release.assert_called_once()
+        assert good_cap.release.call_count == 2
         assert reader._next_retry_at == pytest.approx(205.0)
 
 
@@ -207,10 +228,15 @@ def test_capture_burst_detects_frozen_stream_single_frame() -> None:
     cap2 = MagicMock()
     cap2.isOpened.return_value = True
     cap2.grab.return_value = True
-    cap2.read.side_effect = [(True, frame_b.copy())]
+    cap2.read.side_effect = [(True, frame_a.copy())]
+
+    cap3 = MagicMock()
+    cap3.isOpened.return_value = True
+    cap3.grab.return_value = True
+    cap3.read.side_effect = [(True, frame_b.copy())]
 
     with (
-        patch("trucktime.camera.cv2.VideoCapture", side_effect=[cap1, cap2]) as vc_cls,
+        patch("trucktime.camera.cv2.VideoCapture", side_effect=[cap1, cap2, cap3]) as vc_cls,
         patch("trucktime.camera.time.sleep"),
     ):
         reader = RtspCameraReader(
@@ -219,19 +245,20 @@ def test_capture_burst_detects_frozen_stream_single_frame() -> None:
             flush_grabs=1,
         )
 
-        # First scan succeeds
+        # First scan succeeds and closes capture
         first = reader.capture_burst()
         assert first is not None and len(first) == 1
+        cap1.release.assert_called_once()
 
         # Second scan returns identical frame -> frozen -> closes capture and returns None
         assert reader.capture_burst() is None
-        cap1.release.assert_called_once()
+        cap2.release.assert_called_once()
 
         # Reconnects and gets new frame -> succeeds
         third = reader.capture_burst()
         assert third is not None and len(third) == 1
         assert np.array_equal(third[0], frame_b)
-        assert vc_cls.call_count == 2
+        assert vc_cls.call_count == 3
 
 
 def test_close_releases_capture() -> None:

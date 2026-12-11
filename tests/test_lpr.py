@@ -7,7 +7,8 @@ from fast_alpr.alpr import ALPRResult
 from fast_alpr.base import OcrResult
 from open_image_models.detection.core.base import BoundingBox, DetectionResult
 
-from trucktime.lpr import PlateDetection, PlateRecognizer
+import pytest
+from trucktime.lpr import PlateDetection, PlateRecognizer, _extract_scalar_confidence
 from trucktime.plate_validator import PlateValidationResult
 
 
@@ -187,3 +188,35 @@ def test_lazy_loads_cpu_only_alpr_on_first_predict(monkeypatch):
     assert created_kwargs[0]["ocr_providers"] == ["CPUExecutionProvider"]
     assert result.plate == "AA123BB"
     assert PlateDetection(text="AA123BB", confidence=0.91, area=5000.0).text == "AA123BB"
+
+
+def test_extract_scalar_confidence_handles_numpy_float32_and_non_finite():
+    assert _extract_scalar_confidence(np.float32(0.875)) == pytest.approx(0.875)
+    assert _extract_scalar_confidence([np.float32(0.8), np.float32(0.9)]) == pytest.approx(0.85)
+    assert _extract_scalar_confidence(float("nan")) == 0.0
+    assert _extract_scalar_confidence(np.float32("nan")) == 0.0
+    assert _extract_scalar_confidence(float("inf")) == 0.0
+    assert _extract_scalar_confidence([0.9, float("nan")]) == 0.0
+    assert _extract_scalar_confidence(True) is None
+
+
+def test_recognize_burst_continues_when_single_frame_predict_raises():
+    class FlakyBackend:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def predict(self, frame: np.ndarray) -> list[ALPRResult]:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("onnx runtime glitch")
+            return [_make_alpr_result("AA123BB", 0.92, bbox=(20, 20, 220, 100))]
+
+    recognizer = PlateRecognizer(alpr_backend=FlakyBackend())
+    result = recognizer.recognize_burst(
+        [_make_bgr_frame(), _make_bgr_frame()],
+        known_plates=[],
+    )
+
+    assert result == PlateValidationResult(
+        plate="AA123BB", is_high_confidence=True, used_fuzzy_match=False
+    )

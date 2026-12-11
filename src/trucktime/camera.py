@@ -79,6 +79,7 @@ class RtspCameraReader:
         self._consecutive_failures = 0
         self._next_retry_at = 0.0
         self._last_frame_hash = hashes[-1]
+        self.close()
         return frames
 
     def close(self) -> None:
@@ -100,6 +101,14 @@ class RtspCameraReader:
             return None
 
         cap = cv2.VideoCapture(self.rtsp_url)
+        for prop_name, value in (
+            ("CAP_PROP_OPEN_TIMEOUT_MSEC", 5000),
+            ("CAP_PROP_READ_TIMEOUT_MSEC", 5000),
+            ("CAP_PROP_BUFFERSIZE", 1),
+        ):
+            prop_id = getattr(cv2, prop_name, None)
+            if prop_id is not None:
+                cap.set(prop_id, value)
         self._cap = cap
         if not cap.isOpened():
             self._record_failure("open_failed")

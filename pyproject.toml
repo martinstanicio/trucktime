@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trucktime"
+version = "0.1.0"
+description = "CPU-only Argentine trailer license plate monitoring service for Microsoft SQL Server 2023."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "opencv-python-headless",
+    "onnxruntime",
+    "fast-alpr[onnx]",
+    "pyodbc",
+    "pydantic-settings",
+    "structlog",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-mock",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trucktime"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

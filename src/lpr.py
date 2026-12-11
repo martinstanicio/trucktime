@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass
 import math
 import numbers
 import statistics
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import cv2
-from fast_alpr import ALPR
 import numpy as np
 import structlog
+from fast_alpr import ALPR
 
 from src.plate_validator import PlateValidationResult, resolve_plate
 

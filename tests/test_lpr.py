@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
+import pytest
 from fast_alpr.alpr import ALPRResult
 from fast_alpr.base import OcrResult
 from open_image_models.detection.core.base import BoundingBox, DetectionResult
 
-import pytest
 from src.lpr import PlateDetection, PlateRecognizer, _extract_scalar_confidence
 from src.plate_validator import PlateValidationResult
 
@@ -94,9 +94,7 @@ def test_empty_burst_or_no_detections_returns_none():
     assert recognizer_no_det.recognize_burst(
         [_make_bgr_frame(), _make_bgr_frame()],
         known_plates=["AA123BB"],
-    ) == PlateValidationResult(
-        plate=None, is_high_confidence=False, used_fuzzy_match=False
-    )
+    ) == PlateValidationResult(plate=None, is_high_confidence=False, used_fuzzy_match=False)
 
 
 def test_burst_strips_101_and_uses_fuzzy_match_when_medium_conf():
@@ -133,9 +131,7 @@ def test_tie_breaks_equal_area_by_confidence_and_supports_char_confidence_list()
 def test_grayscale_frame_is_handled_and_clahe_runs():
     gray_frame = np.full((100, 150), 128, dtype=np.uint8)
     gray_frame[10:40, 10:40] = 60
-    backend = FakeAlprBackend(
-        [[_make_alpr_result("ABC456", 0.90, bbox=(10, 10, 100, 50))]]
-    )
+    backend = FakeAlprBackend([[_make_alpr_result("ABC456", 0.90, bbox=(10, 10, 100, 50))]])
     recognizer = PlateRecognizer(alpr_backend=backend)
 
     result = recognizer.recognize_burst([gray_frame], known_plates=[])

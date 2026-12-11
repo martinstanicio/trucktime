@@ -1,8 +1,8 @@
 """Argentine license plate normalization and OCR-aware fuzzy matching."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-import re
 
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]")
 _VALID_PLATE_RE = re.compile(r"^(?:[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3})$")
@@ -90,7 +90,7 @@ def normalize_argentine_plate(raw_text: str) -> str | None:
         return None
 
     coerced: list[str] = []
-    for ch, expected in zip(cleaned, pattern):
+    for ch, expected in zip(cleaned, pattern, strict=True):
         if expected == "L":
             coerced.append(DIGIT_TO_LETTER.get(ch, ch))
         else:

@@ -10,9 +10,7 @@ from src.repository import DispatchRepository, StayRecord
 class TruckStateMachine:
     """Manages truck arrival, provisional exit, and grace-period reversal transitions."""
 
-    def __init__(
-        self, repo: DispatchRepository, confirmation_seconds: int = 900
-    ) -> None:
+    def __init__(self, repo: DispatchRepository, confirmation_seconds: int = 900) -> None:
         if confirmation_seconds <= 0:
             raise ValueError("confirmation_seconds must be greater than 0")
         self.repo = repo
@@ -52,9 +50,7 @@ class TruckStateMachine:
         self.repo.insert_arrival(detected_plate, now)
 
     def _handle_arrival(self, detected_plate: str, now: datetime) -> None:
-        reversible = self.repo.get_reversible_exit(
-            detected_plate, now, self.confirmation_seconds
-        )
+        reversible = self.repo.get_reversible_exit(detected_plate, now, self.confirmation_seconds)
         if reversible is not None:
             self.repo.clear_exit(reversible.id)
             return

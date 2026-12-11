@@ -57,4 +57,3 @@ def test_settings_validation_rejects_invalid_bounds(monkeypatch, env_var, value)
     monkeypatch.setenv(env_var, value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
-

@@ -66,36 +66,28 @@ def test_resolve_plate_medium_confidence_exact_match():
 
 
 def test_resolve_plate_medium_confidence_fuzzy_match():
-    res = resolve_plate(
-        "AA128BB", 0.70, known_plates=["AA123BB", "XY999ZZ"], max_distance=1
-    )
+    res = resolve_plate("AA128BB", 0.70, known_plates=["AA123BB", "XY999ZZ"], max_distance=1)
     assert res.plate == "AA123BB"
     assert res.is_high_confidence is False
     assert res.used_fuzzy_match is True
 
 
 def test_resolve_plate_medium_confidence_ocr_weighted_prefers_confusion_pair():
-    res = resolve_plate(
-        "AA128BB", 0.70, known_plates=["AA123BB", "AA124BB"], max_distance=1
-    )
+    res = resolve_plate("AA128BB", 0.70, known_plates=["AA123BB", "AA124BB"], max_distance=1)
     assert res.plate == "AA123BB"
     assert res.is_high_confidence is False
     assert res.used_fuzzy_match is True
 
 
 def test_resolve_plate_medium_confidence_transposition_match():
-    res = resolve_plate(
-        "AA132BB", 0.70, known_plates=["AA123BB", "XY999ZZ"], max_distance=1
-    )
+    res = resolve_plate("AA132BB", 0.70, known_plates=["AA123BB", "XY999ZZ"], max_distance=1)
     assert res.plate == "AA123BB"
     assert res.is_high_confidence is False
     assert res.used_fuzzy_match is True
 
 
 def test_resolve_plate_ambiguous_tie_rejected():
-    res = resolve_plate(
-        "AB123C0", 0.70, known_plates=["AB123CD", "AB123CE"], max_distance=1
-    )
+    res = resolve_plate("AB123C0", 0.70, known_plates=["AB123CD", "AB123CE"], max_distance=1)
     assert res.plate is None
     assert res.used_fuzzy_match is False
 
@@ -106,16 +98,12 @@ def test_resolve_plate_low_confidence_rejected():
 
 
 def test_resolve_plate_ignores_different_length_candidates():
-    res = resolve_plate(
-        "ABC456", 0.70, known_plates=["ABC4560", "XYZ456"], max_distance=1
-    )
+    res = resolve_plate("ABC456", 0.70, known_plates=["ABC4560", "XYZ456"], max_distance=1)
     assert res.plate is None
     assert res.used_fuzzy_match is False
 
 
 def test_resolve_plate_deduplicates_known_plates():
-    res = resolve_plate(
-        "AA128BB", 0.70, known_plates=["AA123BB", "AA123BB"], max_distance=1
-    )
+    res = resolve_plate("AA128BB", 0.70, known_plates=["AA123BB", "AA123BB"], max_distance=1)
     assert res.plate == "AA123BB"
     assert res.used_fuzzy_match is True

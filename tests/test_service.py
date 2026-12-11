@@ -10,9 +10,9 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from trucktime.config import Settings
-from trucktime.plate_validator import PlateValidationResult
-from trucktime.service import TruckTimeService, build_service, configure_logging
+from src.config import Settings
+from src.plate_validator import PlateValidationResult
+from src.service import TruckTimeService, build_service, configure_logging
 
 
 def _make_settings(**overrides: object) -> Settings:
@@ -197,10 +197,10 @@ def test_build_service_wires_components_from_settings() -> None:
         max_fuzzy_distance=2,
     )
     with (
-        patch("trucktime.service.SqlServerRepository") as repo_cls,
-        patch("trucktime.service.RtspCameraReader") as cam_cls,
-        patch("trucktime.service.PlateRecognizer") as rec_cls,
-        patch("trucktime.service.TruckStateMachine") as sm_cls,
+        patch("src.service.SqlServerRepository") as repo_cls,
+        patch("src.service.RtspCameraReader") as cam_cls,
+        patch("src.service.PlateRecognizer") as rec_cls,
+        patch("src.service.TruckStateMachine") as sm_cls,
     ):
         service = build_service(settings)
 
@@ -236,7 +236,7 @@ def test_configure_logging_sets_root_level() -> None:
 
 
 def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
-    from trucktime.__main__ import main
+    from src.__main__ import main
 
     settings = _make_settings(log_level="WARNING")
     fake_service = MagicMock()
@@ -248,11 +248,11 @@ def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
         if sig == signal.SIGINT and callable(handler):
             handler(sig, None)
 
-    monkeypatch.setattr("trucktime.__main__.Settings", lambda: settings)
+    monkeypatch.setattr("src.__main__.Settings", lambda: settings)
     with (
-        patch("trucktime.__main__.configure_logging") as log_mock,
-        patch("trucktime.__main__.build_service", return_value=fake_service) as build_mock,
-        patch("trucktime.__main__.signal.signal", side_effect=_fake_signal),
+        patch("src.__main__.configure_logging") as log_mock,
+        patch("src.__main__.build_service", return_value=fake_service) as build_mock,
+        patch("src.__main__.signal.signal", side_effect=_fake_signal),
     ):
         main()
 

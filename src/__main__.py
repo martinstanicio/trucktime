@@ -6,8 +6,8 @@ import signal
 import threading
 from types import FrameType
 
-from trucktime.config import Settings
-from trucktime.service import build_service, configure_logging
+from src.config import Settings
+from src.service import build_service, configure_logging
 
 
 def main() -> None:

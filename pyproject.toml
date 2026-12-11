@@ -22,9 +22,12 @@ dev = [
     "pytest-mock",
 ]
 
+[project.scripts]
+trucktime = "src.__main__:main"
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/trucktime"]
+packages = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["."]
 testpaths = ["tests"]

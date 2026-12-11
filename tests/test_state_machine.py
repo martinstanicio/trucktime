@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from trucktime.repository import DispatchRepository, StayRecord
-from trucktime.state_machine import TruckStateMachine
+from src.repository import DispatchRepository, StayRecord
+from src.state_machine import TruckStateMachine
 
 
 class FakeRepository:

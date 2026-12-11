@@ -1,4 +1,4 @@
-from trucktime.plate_validator import (
+from src.plate_validator import (
     PlateValidationResult,
     normalize_argentine_plate,
     resolve_plate,

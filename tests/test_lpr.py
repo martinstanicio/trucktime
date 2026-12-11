@@ -8,8 +8,8 @@ from fast_alpr.base import OcrResult
 from open_image_models.detection.core.base import BoundingBox, DetectionResult
 
 import pytest
-from trucktime.lpr import PlateDetection, PlateRecognizer, _extract_scalar_confidence
-from trucktime.plate_validator import PlateValidationResult
+from src.lpr import PlateDetection, PlateRecognizer, _extract_scalar_confidence
+from src.plate_validator import PlateValidationResult
 
 
 class FakeAlprBackend:
@@ -176,7 +176,7 @@ def test_lazy_loads_cpu_only_alpr_on_first_predict(monkeypatch):
         def predict(self, frame: np.ndarray) -> list[ALPRResult]:
             return [_make_alpr_result("AA123BB", 0.91, bbox=(0, 0, 100, 50))]
 
-    monkeypatch.setattr("trucktime.lpr.ALPR", StubALPR)
+    monkeypatch.setattr("src.lpr.ALPR", StubALPR)
 
     recognizer = PlateRecognizer()
     assert created_kwargs == []

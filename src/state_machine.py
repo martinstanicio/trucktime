@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from trucktime.repository import DispatchRepository, StayRecord
+from src.repository import DispatchRepository, StayRecord
 
 
 class TruckStateMachine:

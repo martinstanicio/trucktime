@@ -1,4 +1,4 @@
-"""Main service loop, logging setup, and dependency wiring for TruckTime."""
+"""Main service loop, logging setup, and dependency wiring for src."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ import threading
 
 import structlog
 
-from trucktime.camera import RtspCameraReader
-from trucktime.config import Settings
-from trucktime.lpr import PlateRecognizer
-from trucktime.repository import DispatchRepository, SqlServerRepository
-from trucktime.state_machine import TruckStateMachine
+from src.camera import RtspCameraReader
+from src.config import Settings
+from src.lpr import PlateRecognizer
+from src.repository import DispatchRepository, SqlServerRepository
+from src.state_machine import TruckStateMachine
 
 logger = structlog.get_logger(__name__)
 

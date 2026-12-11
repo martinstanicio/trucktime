@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Typed runtime settings for TruckTime."""
+    """Typed runtime settings for src."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from trucktime.config import Settings
+from src.config import Settings
 
 
 def test_settings_defaults(monkeypatch):

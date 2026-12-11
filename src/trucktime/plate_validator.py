@@ -7,8 +7,6 @@ import re
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]")
 _VALID_PLATE_RE = re.compile(r"^(?:[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3})$")
 
-_TRAILER_PREFIXES = frozenset({"101", "1O1", "I01", "10I", "1OI", "IO1", "I0I", "IOI"})
-
 _MERCOSUR_PATTERN = ("L", "L", "D", "D", "D", "L", "L")
 _LEGACY_PATTERN = ("L", "L", "L", "D", "D", "D")
 
@@ -74,8 +72,10 @@ _REJECTED_RESULT = PlateValidationResult(
 def strip_trailer_prefix(raw_text: str) -> str:
     """Normalize text to uppercase alphanumeric and strip the Argentine 101 trailer prefix."""
     cleaned = _NON_ALNUM_RE.sub("", raw_text.upper())
-    if len(cleaned) in (9, 10) and cleaned[:3] in _TRAILER_PREFIXES:
-        return cleaned[3:]
+    if len(cleaned) in (9, 10):
+        prefix_digits = "".join(LETTER_TO_DIGIT.get(ch, ch) for ch in cleaned[:3])
+        if prefix_digits == "101":
+            return cleaned[3:]
     return cleaned
 
 

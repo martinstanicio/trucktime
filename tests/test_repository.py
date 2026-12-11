@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
+import pyodbc
 import pytest
 
 from trucktime.repository import DispatchRepository, SqlServerRepository, StayRecord
@@ -296,6 +297,36 @@ def test_broken_connection_on_rollback_triggers_reconnect(mocker):
 
     with pytest.raises(RuntimeError, match="connection lost"):
         repo.get_open_stay()
+
+    assert repo.get_open_stay() is None
+    assert connect.call_count == 2
+
+
+def test_pyodbc_error_resets_connection_even_when_rollback_succeeds(mocker):
+    conn1 = MagicMock()
+    conn1.closed = False
+    cursor1 = MagicMock()
+    cursor1.execute.side_effect = pyodbc.OperationalError("08S01", "Communication link failure")
+    conn1.cursor.return_value = cursor1
+    conn1.rollback.return_value = None  # rollback does not raise
+
+    conn2 = MagicMock()
+    conn2.closed = False
+    cursor2 = MagicMock()
+    cursor2.fetchone.return_value = None
+    conn2.cursor.return_value = cursor2
+
+    connect = mocker.patch(
+        "trucktime.repository.pyodbc.connect", side_effect=[conn1, conn2]
+    )
+    repo = SqlServerRepository("Driver=ODBC;")
+
+    with pytest.raises(pyodbc.OperationalError):
+        repo.get_open_stay()
+
+    conn1.rollback.assert_called_once()
+    conn1.close.assert_called_once()
+    assert repo._conn is None
 
     assert repo.get_open_stay() is None
     assert connect.call_count == 2

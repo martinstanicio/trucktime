@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+import math
+import numbers
 import statistics
 from typing import Any
 
@@ -35,12 +37,14 @@ def _extract_scalar_confidence(raw_confidence: Any) -> float | None:
     """Collapse scalar or per-character OCR confidences into a single float."""
     if raw_confidence is None or isinstance(raw_confidence, bool):
         return None
-    if isinstance(raw_confidence, (int, float)):
-        return float(raw_confidence)
+    if isinstance(raw_confidence, numbers.Real):
+        val = float(raw_confidence)
+        return val if math.isfinite(val) else 0.0
     if isinstance(raw_confidence, Sequence) and not isinstance(raw_confidence, (str, bytes)):
         if not raw_confidence:
             return None
-        return float(statistics.mean(float(value) for value in raw_confidence))
+        val = float(statistics.mean(float(value) for value in raw_confidence))
+        return val if math.isfinite(val) else 0.0
     return None
 
 
@@ -102,7 +106,11 @@ class PlateRecognizer:
             if frame is None or frame.size == 0:
                 continue
             enhanced = self._enhance_contrast(frame)
-            raw_predictions = backend.predict(enhanced)
+            try:
+                raw_predictions = backend.predict(enhanced)
+            except Exception as exc:
+                logger.warning("lpr_frame_predict_failed", error=str(exc))
+                continue
             detection = self._select_primary_detection(raw_predictions)
             if detection is None:
                 continue

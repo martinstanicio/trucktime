@@ -96,19 +96,31 @@ class SqlServerRepository:
     @contextmanager
     def _transaction(self) -> Iterator[pyodbc.Cursor]:
         conn = self._ensure_connection()
-        cursor = conn.cursor()
+        cursor: pyodbc.Cursor | None = None
         try:
+            cursor = conn.cursor()
             yield cursor
             conn.commit()
-        except Exception:
+        except Exception as exc:
+            rollback_failed = False
             try:
                 conn.rollback()
             except Exception:
-                # Broken/closed connection cannot roll back; drop it so next call reconnects.
+                rollback_failed = True
+            if isinstance(exc, pyodbc.Error) or rollback_failed:
+                # Broken/closed/ODBC-errored connection: drop it so the next call reconnects.
+                try:
+                    conn.close()
+                except Exception:
+                    pass
                 self._conn = None
             raise
         finally:
-            cursor.close()
+            if cursor is not None:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
 
     def close(self) -> None:
         """Close the active database connection if open."""

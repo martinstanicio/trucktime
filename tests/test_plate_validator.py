@@ -16,6 +16,10 @@ def test_strip_101_trailer_prefix_including_ocr_confusions():
     assert normalize_argentine_plate("1O1AA123BB") == "AA123BB"
     assert normalize_argentine_plate("I01 ABC456") == "ABC456"
     assert normalize_argentine_plate("10I-ABC456") == "ABC456"
+    assert strip_trailer_prefix("L01AA123BB") == "AA123BB"
+    assert strip_trailer_prefix("1Q1AA123BB") == "AA123BB"
+    assert strip_trailer_prefix("1D1-ABC456") == "ABC456"
+    assert normalize_argentine_plate("L01AA123BB") == "AA123BB"
 
 
 def test_strip_trailer_prefix_does_not_strip_invalid_lengths_or_non_101():

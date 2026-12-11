@@ -23,6 +23,8 @@ def main() -> None:
     signal.signal(signal.SIGINT, _handle_stop)
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, _handle_stop)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _handle_stop)
 
     service = build_service(settings)
     service.run_forever(stop_event)

@@ -260,6 +260,8 @@ def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
     build_mock.assert_called_once_with(settings)
     assert signal.SIGINT in registered_signals
     assert signal.SIGTERM in registered_signals
+    if hasattr(signal, "SIGBREAK"):
+        assert signal.SIGBREAK in registered_signals
     fake_service.run_forever.assert_called_once()
     passed_event = fake_service.run_forever.call_args.args[0]
     assert isinstance(passed_event, threading.Event)

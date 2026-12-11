@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from src.repository import DispatchRepository, StayRecord
 from src.state_machine import TruckStateMachine
@@ -22,9 +22,7 @@ class FakeRepository:
 
     def get_open_stay(self) -> StayRecord | None:
         open_stays = [
-            stay
-            for stay in self.stays
-            if not stay.confirmacion and stay.hora_salida is None
+            stay for stay in self.stays if not stay.confirmacion and stay.hora_salida is None
         ]
         if not open_stays:
             return None
@@ -35,11 +33,7 @@ class FakeRepository:
     ) -> StayRecord | None:
         candidates: list[StayRecord] = []
         for stay in self.stays:
-            if (
-                stay.patente != patente
-                or stay.confirmacion
-                or stay.hora_salida is None
-            ):
+            if stay.patente != patente or stay.confirmacion or stay.hora_salida is None:
                 continue
             elapsed = (now - stay.hora_salida).total_seconds()
             if elapsed >= confirmation_seconds:
@@ -70,9 +64,7 @@ class FakeRepository:
         self.insert_arrival_calls.append((patente, now))
         return stay_id
 
-    def mark_exit(
-        self, stay_id: int, now: datetime, confirmed: bool = False
-    ) -> None:
+    def mark_exit(self, stay_id: int, now: datetime, confirmed: bool = False) -> None:
         self.mark_exit_calls.append((stay_id, now, confirmed))
         for stay in self.stays:
             if stay.id == stay_id:
@@ -88,9 +80,7 @@ class FakeRepository:
                 stay.confirmacion = False
                 return
 
-    def confirm_expired_exits(
-        self, now: datetime, confirmation_seconds: int
-    ) -> int:
+    def confirm_expired_exits(self, now: datetime, confirmation_seconds: int) -> int:
         confirmed_count = 0
         for stay in self.stays:
             if (
@@ -123,9 +113,7 @@ class FakeRepository:
 
 
 def _ts(minutes: int = 0) -> datetime:
-    return datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) + timedelta(
-        minutes=minutes
-    )
+    return datetime(2026, 5, 1, 10, 0, 0, tzinfo=UTC) + timedelta(minutes=minutes)
 
 
 def test_fake_repository_implements_protocol() -> None:

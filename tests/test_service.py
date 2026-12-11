@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
 import signal
 import threading
+from datetime import datetime
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -15,11 +16,13 @@ from src.plate_validator import PlateValidationResult
 from src.service import TruckTimeService, build_service, configure_logging
 
 
-def _make_settings(**overrides: object) -> Settings:
-    defaults: dict[str, object] = {
+def _make_settings(**overrides: Any) -> Settings:
+    defaults: dict[str, Any] = {
         "_env_file": None,
         "rtsp_url": "rtsp://cam.local/stream",
-        "sql_connection_str": "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=trucktime;",
+        "sql_connection_str": (
+            "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=trucktime;"
+        ),
         "scan_interval_seconds": 60,
         "confirmation_seconds": 900,
     }
@@ -82,9 +85,7 @@ def test_run_once_passes_recognized_plate_to_state_machine() -> None:
 
     repo.get_known_plates.assert_called_once_with()
     recognizer.recognize_burst.assert_called_once_with(frames, ["AA123BB"])
-    state_machine.process_scan.assert_called_once_with(
-        "AA123BB", now, is_high_confidence=True
-    )
+    state_machine.process_scan.assert_called_once_with("AA123BB", now, is_high_confidence=True)
 
 
 def test_run_once_passes_none_when_no_plate_detected() -> None:
@@ -115,9 +116,7 @@ def test_run_once_passes_none_when_no_plate_detected() -> None:
 
     repo.get_known_plates.assert_called_once_with()
     recognizer.recognize_burst.assert_called_once_with(frames, [])
-    state_machine.process_scan.assert_called_once_with(
-        None, now, is_high_confidence=False
-    )
+    state_machine.process_scan.assert_called_once_with(None, now, is_high_confidence=False)
 
 
 def test_run_forever_stops_on_event_and_closes_resources() -> None:

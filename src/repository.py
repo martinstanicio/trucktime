@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+import re
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
-import re
 from typing import Any, Protocol, runtime_checkable
 
 import pyodbc
@@ -34,7 +34,7 @@ class StayRecord:
     confirmacion: bool
 
 
-def _row_to_stay_record(row: Sequence[Any]) -> StayRecord:
+def _row_to_stay_record(row: Sequence[Any] | pyodbc.Row) -> StayRecord:
     """Map a 5-column query result row to a StayRecord."""
     return StayRecord(
         id=int(row[0]),
@@ -57,15 +57,11 @@ class DispatchRepository(Protocol):
 
     def insert_arrival(self, patente: str, now: datetime) -> int: ...
 
-    def mark_exit(
-        self, stay_id: int, now: datetime, confirmed: bool = False
-    ) -> None: ...
+    def mark_exit(self, stay_id: int, now: datetime, confirmed: bool = False) -> None: ...
 
     def clear_exit(self, stay_id: int) -> None: ...
 
-    def confirm_expired_exits(
-        self, now: datetime, confirmation_seconds: int
-    ) -> int: ...
+    def confirm_expired_exits(self, now: datetime, confirmation_seconds: int) -> int: ...
 
     def confirm_all_pending_exits(self) -> int: ...
 
@@ -94,7 +90,7 @@ class SqlServerRepository:
         return self._conn
 
     @contextmanager
-    def _transaction(self) -> Iterator[pyodbc.Cursor]:
+    def _transaction(self) -> Generator[pyodbc.Cursor, None, None]:
         conn = self._ensure_connection()
         cursor: pyodbc.Cursor | None = None
         try:
@@ -109,18 +105,14 @@ class SqlServerRepository:
                 rollback_failed = True
             if isinstance(exc, pyodbc.Error) or rollback_failed:
                 # Broken/closed/ODBC-errored connection: drop it so the next call reconnects.
-                try:
+                with suppress(Exception):
                     conn.close()
-                except Exception:
-                    pass
                 self._conn = None
             raise
         finally:
             if cursor is not None:
-                try:
+                with suppress(Exception):
                     cursor.close()
-                except Exception:
-                    pass
 
     def close(self) -> None:
         """Close the active database connection if open."""
@@ -190,31 +182,21 @@ class SqlServerRepository:
                 raise RuntimeError("Failed to retrieve SCOPE_IDENTITY() for arrival")
             return int(row[0])
 
-    def mark_exit(
-        self, stay_id: int, now: datetime, confirmed: bool = False
-    ) -> None:
+    def mark_exit(self, stay_id: int, now: datetime, confirmed: bool = False) -> None:
         """Record an exit timestamp and optional immediate confirmation for a stay."""
-        sql = (
-            f"UPDATE [{self._dispatch_table}] "
-            f"SET hora_salida = ?, confirmacion = ? "
-            f"WHERE ID = ?"
-        )
+        sql = f"UPDATE [{self._dispatch_table}] SET hora_salida = ?, confirmacion = ? WHERE ID = ?"
         with self._transaction() as cursor:
             cursor.execute(sql, (now, 1 if confirmed else 0, stay_id))
 
     def clear_exit(self, stay_id: int) -> None:
         """Revert a pending exit when the same truck returns within grace period."""
         sql = (
-            f"UPDATE [{self._dispatch_table}] "
-            f"SET hora_salida = NULL, confirmacion = 0 "
-            f"WHERE ID = ?"
+            f"UPDATE [{self._dispatch_table}] SET hora_salida = NULL, confirmacion = 0 WHERE ID = ?"
         )
         with self._transaction() as cursor:
             cursor.execute(sql, (stay_id,))
 
-    def confirm_expired_exits(
-        self, now: datetime, confirmation_seconds: int
-    ) -> int:
+    def confirm_expired_exits(self, now: datetime, confirmation_seconds: int) -> int:
         """Confirm unconfirmed exits whose grace window has elapsed."""
         sql = (
             f"UPDATE [{self._dispatch_table}] "
@@ -241,11 +223,7 @@ class SqlServerRepository:
 
     def get_known_plates(self) -> list[str]:
         """Return all stored license plates from the known-plates table."""
-        sql = (
-            f"SELECT patente "
-            f"FROM [{self._known_plates_table}] "
-            f"ORDER BY patente ASC"
-        )
+        sql = f"SELECT patente FROM [{self._known_plates_table}] ORDER BY patente ASC"
         with self._transaction() as cursor:
             cursor.execute(sql)
             return [str(row[0]) for row in cursor.fetchall()]

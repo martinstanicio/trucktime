@@ -126,10 +126,7 @@ class RtspCameraReader:
         return cap
 
     def _flush_stale_frames(self, cap: cv2.VideoCapture) -> bool:
-        for _ in range(self.flush_grabs):
-            if not cap.grab():
-                return False
-        return True
+        return all(cap.grab() for _ in range(self.flush_grabs))
 
     def _read_burst(self, cap: cv2.VideoCapture) -> list[np.ndarray] | None:
         frames: list[np.ndarray] = []

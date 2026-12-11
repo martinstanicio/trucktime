@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pyodbc
@@ -54,9 +54,7 @@ def test_connects_with_autocommit_false_and_reconnects_when_closed(mocker):
         return conn
 
     conn1, conn2, conn3 = make_conn(), make_conn(), make_conn()
-    connect = mocker.patch(
-        "src.repository.pyodbc.connect", side_effect=[conn1, conn2, conn3]
-    )
+    connect = mocker.patch("src.repository.pyodbc.connect", side_effect=[conn1, conn2, conn3])
 
     repo = SqlServerRepository("Driver=ODBC;Server=localhost;")
     assert repo.get_open_stay() is None
@@ -80,7 +78,7 @@ def test_connects_with_autocommit_false_and_reconnects_when_closed(mocker):
 
 def test_get_open_stay_returns_record_or_none(mock_odbc):
     _, conn, cursor = mock_odbc
-    arrival = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc)
+    arrival = datetime(2026, 5, 1, 10, 0, 0, tzinfo=UTC)
     cursor.fetchone.return_value = (7, "AA123BB", arrival, None, 0)
 
     repo = SqlServerRepository("Driver=ODBC;")
@@ -290,9 +288,7 @@ def test_broken_connection_on_rollback_triggers_reconnect(mocker):
     cursor2.fetchone.return_value = None
     conn2.cursor.return_value = cursor2
 
-    connect = mocker.patch(
-        "src.repository.pyodbc.connect", side_effect=[conn1, conn2]
-    )
+    connect = mocker.patch("src.repository.pyodbc.connect", side_effect=[conn1, conn2])
     repo = SqlServerRepository("Driver=ODBC;")
 
     with pytest.raises(RuntimeError, match="connection lost"):
@@ -316,9 +312,7 @@ def test_pyodbc_error_resets_connection_even_when_rollback_succeeds(mocker):
     cursor2.fetchone.return_value = None
     conn2.cursor.return_value = cursor2
 
-    connect = mocker.patch(
-        "src.repository.pyodbc.connect", side_effect=[conn1, conn2]
-    )
+    connect = mocker.patch("src.repository.pyodbc.connect", side_effect=[conn1, conn2])
     repo = SqlServerRepository("Driver=ODBC;")
 
     with pytest.raises(pyodbc.OperationalError):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import cv2
@@ -171,7 +172,7 @@ def test_capture_burst_returns_none_on_disconnect_and_backs_off() -> None:
         assert frames is not None and len(frames) == 2
         assert vc_cls.call_count == 4
 
-        # Simulate read() returning (False, None) mid-session: closes capture and restarts backoff at 5s
+        # Simulate read() returning (False, None) mid-session: closes capture and resets backoff
         good_cap.read.side_effect = [(True, _make_frame(5)), (False, None)]
         assert reader.capture_burst() is None
         assert good_cap.release.call_count == 2
@@ -349,7 +350,6 @@ def test_capture_burst_handles_non_contiguous_frames() -> None:
         {"rtsp_url": "rtsp://cam.local/stream", "flush_grabs": -1},
     ],
 )
-def test_init_rejects_invalid_parameters(kwargs: dict[str, object]) -> None:
+def test_init_rejects_invalid_parameters(kwargs: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
-        RtspCameraReader(**kwargs)  # type: ignore[arg-type]
-
+        RtspCameraReader(**kwargs)

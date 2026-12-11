@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
 import threading
+from datetime import datetime
 
 import structlog
 

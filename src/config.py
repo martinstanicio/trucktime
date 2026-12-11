@@ -32,11 +32,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _validate_cross_field_bounds(self) -> "Settings":
         if not (0.0 <= self.ocr_medium_confidence < self.ocr_high_confidence <= 1.0):
-            raise ValueError(
-                "Expected 0.0 <= ocr_medium_confidence < ocr_high_confidence <= 1.0"
-            )
+            raise ValueError("Expected 0.0 <= ocr_medium_confidence < ocr_high_confidence <= 1.0")
         if self.rtsp_max_retry_delay_seconds < self.rtsp_retry_delay_seconds:
-            raise ValueError(
-                "rtsp_max_retry_delay_seconds must be >= rtsp_retry_delay_seconds"
-            )
+            raise ValueError("rtsp_max_retry_delay_seconds must be >= rtsp_retry_delay_seconds")
         return self

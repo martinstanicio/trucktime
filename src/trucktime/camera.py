@@ -100,19 +100,29 @@ class RtspCameraReader:
         if time.monotonic() < self._next_retry_at:
             return None
 
-        cap = cv2.VideoCapture(self.rtsp_url)
+        params: list[int] = []
         for prop_name, value in (
             ("CAP_PROP_OPEN_TIMEOUT_MSEC", 5000),
             ("CAP_PROP_READ_TIMEOUT_MSEC", 5000),
-            ("CAP_PROP_BUFFERSIZE", 1),
         ):
             prop_id = getattr(cv2, prop_name, None)
             if prop_id is not None:
-                cap.set(prop_id, value)
+                params.extend([prop_id, value])
+
+        if params:
+            api_pref = getattr(cv2, "CAP_FFMPEG", getattr(cv2, "CAP_ANY", 0))
+            cap = cv2.VideoCapture(self.rtsp_url, api_pref, params)
+        else:
+            cap = cv2.VideoCapture(self.rtsp_url)
+
         self._cap = cap
         if not cap.isOpened():
             self._record_failure("open_failed")
             return None
+
+        buffersize_prop = getattr(cv2, "CAP_PROP_BUFFERSIZE", None)
+        if buffersize_prop is not None:
+            cap.set(buffersize_prop, 1)
         return cap
 
     def _flush_stale_frames(self, cap: cv2.VideoCapture) -> bool:

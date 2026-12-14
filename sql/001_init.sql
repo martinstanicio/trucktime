@@ -1,5 +1,14 @@
 -- TruckTime SQL Server 2023 Schema
 
+IF DB_ID(N'trucktime') IS NULL
+BEGIN
+    CREATE DATABASE [trucktime];
+END;
+GO
+
+USE [trucktime];
+GO
+
 IF OBJECT_ID(N'dbo.despachos_camiones', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.despachos_camiones (

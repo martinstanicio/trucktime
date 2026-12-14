@@ -10,10 +10,11 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pytest
 
 from src.config import Settings
 from src.plate_validator import PlateValidationResult
-from src.service import TruckTimeService, build_service, configure_logging
+from src.service import TruckTimeService, _wait_interruptible, build_service, configure_logging
 
 
 def _make_settings(**overrides: Any) -> Settings:
@@ -265,3 +266,42 @@ def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
     passed_event = fake_service.run_forever.call_args.args[0]
     assert isinstance(passed_event, threading.Event)
     assert passed_event.is_set()
+
+
+def test_wait_interruptible_uses_short_chunks() -> None:
+    event = threading.Event()
+    timeouts: list[float] = []
+
+    def _fake_wait(timeout: float | None = None) -> bool:
+        assert timeout is not None
+        timeouts.append(timeout)
+        return False
+
+    with patch.object(event, "wait", side_effect=_fake_wait):
+        assert _wait_interruptible(event, total_seconds=1.2, chunk_seconds=0.5) is False
+
+    assert timeouts == [0.5, 0.5, pytest.approx(0.2)]
+
+
+def test_run_forever_closes_resources_on_keyboard_interrupt() -> None:
+    settings = _make_settings(scan_interval_seconds=60)
+    repo = MagicMock()
+    camera = MagicMock()
+    camera.capture_burst.return_value = None
+    recognizer = MagicMock()
+    state_machine = MagicMock()
+    stop_event = threading.Event()
+
+    service = TruckTimeService(
+        settings=settings,
+        repo=repo,
+        camera=camera,
+        recognizer=recognizer,
+        state_machine=state_machine,
+    )
+    with patch.object(stop_event, "wait", side_effect=KeyboardInterrupt):
+        service.run_forever(stop_event=stop_event)
+
+    assert stop_event.is_set()
+    camera.close.assert_called_once_with()
+    repo.close.assert_called_once_with()

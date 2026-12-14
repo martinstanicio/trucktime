@@ -47,6 +47,21 @@ def configure_logging(log_level: str = "INFO") -> None:
     )
 
 
+def _wait_interruptible(
+    event: threading.Event,
+    total_seconds: int | float,
+    chunk_seconds: float = 0.5,
+) -> bool:
+    """Wait in short chunks so Windows Python processes Ctrl+C/SIGINT promptly."""
+    remaining = float(total_seconds)
+    while remaining > 0:
+        step = min(chunk_seconds, remaining)
+        if event.wait(timeout=step):
+            return True
+        remaining -= step
+    return event.is_set()
+
+
 class TruckTimeService:
     """Coordinates camera burst capture, LPR recognition, and dispatch state transitions."""
 
@@ -110,8 +125,10 @@ class TruckTimeService:
                     self.run_once()
                 except Exception:
                     logger.error("scan_cycle_failed", exc_info=True)
-                if event.wait(timeout=self.settings.scan_interval_seconds):
+                if _wait_interruptible(event, self.settings.scan_interval_seconds):
                     break
+        except KeyboardInterrupt:
+            event.set()
         finally:
             self.close()
             logger.info("trucktime_service_stopped")

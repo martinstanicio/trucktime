@@ -8,7 +8,7 @@ import statistics
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import cv2
 import numpy as np
@@ -113,6 +113,7 @@ class PlateRecognizer:
         medium_conf: float = 0.55,
         max_fuzzy_distance: int = 1,
         alpr_backend: Any | None = None,
+        detector_model: str = "yolo-v9-s-608-license-plate-end2end",
     ) -> None:
         if not (0.0 <= medium_conf < high_conf <= 1.0):
             raise ValueError("Expected 0.0 <= medium_conf < high_conf <= 1.0")
@@ -122,6 +123,7 @@ class PlateRecognizer:
         self.high_conf = high_conf
         self.medium_conf = medium_conf
         self.max_fuzzy_distance = max_fuzzy_distance
+        self.detector_model = detector_model
         self._alpr_backend = alpr_backend
         self._clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
         self._strong_clahe = cv2.createCLAHE(clipLimit=4.0, tileGridSize=(8, 8))
@@ -204,8 +206,9 @@ class PlateRecognizer:
 
     def _get_backend(self) -> Any:
         if self._alpr_backend is None:
-            logger.info("initializing_cpu_alpr_backend")
+            logger.info("initializing_cpu_alpr_backend", detector_model=self.detector_model)
             self._alpr_backend = ALPR(
+                detector_model=cast(Any, self.detector_model),
                 detector_providers=["CPUExecutionProvider"],
                 ocr_device="cpu",
                 ocr_providers=["CPUExecutionProvider"],

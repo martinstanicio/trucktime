@@ -6,7 +6,7 @@ import math
 import numbers
 import statistics
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,6 +72,38 @@ def _to_plate_detection(result: Any) -> PlateDetection | None:
     return PlateDetection(text=str(text), confidence=confidence, area=width * height)
 
 
+def _build_gamma_lut(gamma: float) -> np.ndarray:
+    """Build an 8-bit lookup table for fast non-linear gamma correction."""
+    table = [min(255, max(0, round(((i / 255.0) ** gamma) * 255))) for i in range(256)]
+    return np.array(table, dtype=np.uint8)
+
+
+def _ensure_bgr(frame: np.ndarray) -> np.ndarray:
+    """Normalize 2D/1-channel grayscale or BGRA frames to 3-channel BGR."""
+    if frame.ndim == 2:
+        return cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
+    if frame.ndim == 3 and frame.shape[2] == 1:
+        return cv2.cvtColor(frame[:, :, 0], cv2.COLOR_GRAY2BGR)
+    if frame.ndim == 3 and frame.shape[2] == 4:
+        return cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+    return frame
+
+
+def _apply_clahe(frame: np.ndarray, clahe: cv2.CLAHE) -> np.ndarray:
+    """Apply CLAHE on luminance channel for BGR frames or directly on grayscale."""
+    if frame.ndim == 2:
+        return cv2.cvtColor(clahe.apply(frame), cv2.COLOR_GRAY2BGR)
+    if frame.ndim == 3 and frame.shape[2] == 1:
+        return cv2.cvtColor(clahe.apply(frame[:, :, 0]), cv2.COLOR_GRAY2BGR)
+    bgr = _ensure_bgr(frame)
+    if bgr.ndim == 3 and bgr.shape[2] == 3:
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+        l_channel, a_channel, b_channel = cv2.split(lab)
+        merged = cv2.merge((clahe.apply(l_channel), a_channel, b_channel))
+        return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
+    return bgr
+
+
 class PlateRecognizer:
     """Full-frame CPU ONNX license plate recognizer with burst voting."""
 
@@ -92,6 +124,16 @@ class PlateRecognizer:
         self.max_fuzzy_distance = max_fuzzy_distance
         self._alpr_backend = alpr_backend
         self._clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        self._strong_clahe = cv2.createCLAHE(clipLimit=4.0, tileGridSize=(8, 8))
+        self._gamma_bright_lut = _build_gamma_lut(0.55)
+        self._gamma_dark_lut = _build_gamma_lut(1.7)
+        self._fallback_variants: tuple[tuple[str, Callable[[np.ndarray], np.ndarray]], ...] = (
+            ("gamma_bright", lambda f: cv2.LUT(_ensure_bgr(f), self._gamma_bright_lut)),
+            ("gamma_dark", lambda f: cv2.LUT(_ensure_bgr(f), self._gamma_dark_lut)),
+            ("contrast_bright", lambda f: cv2.convertScaleAbs(_ensure_bgr(f), alpha=1.4, beta=20)),
+            ("contrast_dark", lambda f: cv2.convertScaleAbs(_ensure_bgr(f), alpha=1.3, beta=-30)),
+            ("clahe_strong", lambda f: _apply_clahe(f, self._strong_clahe)),
+        )
 
     def recognize_burst(
         self, frames: Sequence[np.ndarray], known_plates: Sequence[str]
@@ -105,31 +147,60 @@ class PlateRecognizer:
         for frame in frames:
             if frame is None or frame.size == 0:
                 continue
-            enhanced = self._enhance_contrast(frame)
-            try:
-                raw_predictions = backend.predict(enhanced)
-            except Exception as exc:
-                logger.warning("lpr_frame_predict_failed", error=str(exc))
-                continue
-            detection = self._select_primary_detection(raw_predictions)
-            if detection is None:
-                continue
-
-            validated = resolve_plate(
-                raw_text=detection.text,
-                confidence=detection.confidence,
-                known_plates=known_plates,
-                high_conf=self.high_conf,
-                medium_conf=self.medium_conf,
-                max_distance=self.max_fuzzy_distance,
-            )
-            if validated.plate is not None:
+            validated = self._recognize_frame_with_fallback(backend, frame, known_plates)
+            if validated is not None:
                 frame_results.append(validated)
 
         if not frame_results:
             return _NO_PLATE_RESULT
 
         return self._aggregate_consensus(frame_results)
+
+    def _recognize_frame_with_fallback(
+        self,
+        backend: Any,
+        frame: np.ndarray,
+        known_plates: Sequence[str],
+    ) -> PlateValidationResult | None:
+        primary = self._predict_and_validate(backend, self._enhance_contrast(frame), known_plates)
+        if primary is not None:
+            return primary
+
+        for variant_name, transform in self._fallback_variants:
+            candidate = self._predict_and_validate(backend, transform(frame), known_plates)
+            if candidate is not None:
+                logger.debug(
+                    "lpr_lighting_fallback_succeeded",
+                    variant=variant_name,
+                    plate=candidate.plate,
+                )
+                return candidate
+        return None
+
+    def _predict_and_validate(
+        self,
+        backend: Any,
+        processed_frame: np.ndarray,
+        known_plates: Sequence[str],
+    ) -> PlateValidationResult | None:
+        try:
+            raw_predictions = backend.predict(processed_frame)
+        except Exception as exc:
+            logger.warning("lpr_frame_predict_failed", error=str(exc))
+            return None
+        detection = self._select_primary_detection(raw_predictions)
+        if detection is None:
+            return None
+
+        validated = resolve_plate(
+            raw_text=detection.text,
+            confidence=detection.confidence,
+            known_plates=known_plates,
+            high_conf=self.high_conf,
+            medium_conf=self.medium_conf,
+            max_distance=self.max_fuzzy_distance,
+        )
+        return validated if validated.plate is not None else None
 
     def _get_backend(self) -> Any:
         if self._alpr_backend is None:
@@ -142,26 +213,8 @@ class PlateRecognizer:
         return self._alpr_backend
 
     def _enhance_contrast(self, frame: np.ndarray) -> np.ndarray:
-        """Apply CLAHE on the luminance channel for BGR frames or safely adapt grayscale."""
-        if frame.ndim == 2:
-            enhanced_gray = self._clahe.apply(frame)
-            return cv2.cvtColor(enhanced_gray, cv2.COLOR_GRAY2BGR)
-
-        if frame.ndim == 3 and frame.shape[2] == 1:
-            enhanced_gray = self._clahe.apply(frame[:, :, 0])
-            return cv2.cvtColor(enhanced_gray, cv2.COLOR_GRAY2BGR)
-
-        if frame.ndim == 3 and frame.shape[2] == 4:
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
-
-        if frame.ndim == 3 and frame.shape[2] == 3:
-            lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-            l_channel, a_channel, b_channel = cv2.split(lab)
-            enhanced_l = self._clahe.apply(l_channel)
-            merged = cv2.merge((enhanced_l, a_channel, b_channel))
-            return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
-
-        return frame
+        """Apply primary CLAHE on luminance channel for BGR frames or adapt grayscale."""
+        return _apply_clahe(frame, self._clahe)
 
     def _select_primary_detection(self, raw_predictions: Sequence[Any]) -> PlateDetection | None:
         detections = [

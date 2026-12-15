@@ -216,3 +216,22 @@ def test_recognize_burst_continues_when_single_frame_predict_raises():
     assert result == PlateValidationResult(
         plate="AA123BB", is_high_confidence=True, used_fuzzy_match=False
     )
+
+
+def test_lighting_fallback_rescues_missed_primary_read_and_stops_early():
+    # Primary CLAHE misses ([]) -> gamma_bright misses ([]) -> gamma_dark succeeds!
+    backend = FakeAlprBackend(
+        [
+            [],
+            [],
+            [_make_alpr_result("AA123BB", 0.91, bbox=(20, 20, 220, 100))],
+        ]
+    )
+    recognizer = PlateRecognizer(alpr_backend=backend)
+    result = recognizer.recognize_burst([_make_bgr_frame()], known_plates=[])
+
+    assert result == PlateValidationResult(
+        plate="AA123BB", is_high_confidence=True, used_fuzzy_match=False
+    )
+    # Stopped after the 3rd attempt (gamma_dark) instead of running all 6 variants
+    assert len(backend.received_frames) == 3

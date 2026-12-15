@@ -23,6 +23,7 @@ def test_settings_defaults(monkeypatch):
     assert s.rtsp_retry_delay_seconds == 5
     assert s.rtsp_max_retry_delay_seconds == 60
     assert s.log_level == "INFO"
+    assert s.debug_images_dir == "out"
 
 
 def test_settings_override_from_env(monkeypatch):

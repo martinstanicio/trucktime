@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 
+import cv2
+import numpy as np
 import structlog
 
 from src.camera import RtspCameraReader
@@ -99,6 +103,8 @@ class TruckTimeService:
 
         known_plates = self.repo.get_known_plates()
         result = self.recognizer.recognize_burst(frames, known_plates)
+        if self.settings.log_level.strip().upper() == "DEBUG":
+            self._save_debug_image(frames, scan_time, result.plate)
         self.state_machine.process_scan(
             result.plate,
             scan_time,
@@ -110,6 +116,26 @@ class TruckTimeService:
             is_high_confidence=result.is_high_confidence,
             used_fuzzy_match=result.used_fuzzy_match,
         )
+
+    def _save_debug_image(
+        self,
+        frames: Sequence[np.ndarray],
+        scan_time: datetime,
+        plate: str | None,
+    ) -> None:
+        """Save the representative scan frame when running in DEBUG mode."""
+        if not frames:
+            return
+        timestamp = scan_time.strftime("%Y%m%d%H%M%S")
+        stem = f"{timestamp}-{plate}" if plate else timestamp
+        output_dir = Path(self.settings.debug_images_dir)
+        output_path = output_dir / f"{stem}.jpg"
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            if not cv2.imwrite(str(output_path), frames[0]):
+                logger.warning("debug_image_write_failed", path=str(output_path))
+        except Exception:
+            logger.warning("debug_image_save_error", path=str(output_path), exc_info=True)
 
     def run_forever(self, stop_event: threading.Event | None = None) -> None:
         """Run periodic scan cycles until `stop_event` is set, then close resources."""

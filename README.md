@@ -79,7 +79,8 @@ All timing and recognition thresholds in `.env` are configurable with defaults:
 | `MAX_FUZZY_DISTANCE` | `1` | Maximum weighted edit distance for fuzzy matches |
 | `RTSP_RETRY_DELAY_SECONDS` | `5` | Initial RTSP reconnect backoff (seconds) |
 | `RTSP_MAX_RETRY_DELAY_SECONDS` | `60` | Maximum RTSP reconnect backoff (seconds) |
-| `LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`); `DEBUG` also saves processed frames |
+| `DEBUG_IMAGES_DIR` | `out` | Folder where processed frames are saved (`YYYYMMDDHHMMSS[-PATENTE].jpg`) when `LOG_LEVEL=DEBUG` |
 
 ---
 

@@ -305,3 +305,85 @@ def test_run_forever_closes_resources_on_keyboard_interrupt() -> None:
     assert stop_event.is_set()
     camera.close.assert_called_once_with()
     repo.close.assert_called_once_with()
+
+
+def test_run_once_saves_debug_image_with_plate_when_debug_enabled(tmp_path) -> None:
+    settings = _make_settings(log_level="DEBUG", debug_images_dir=str(tmp_path))
+    repo = MagicMock()
+    repo.get_known_plates.return_value = []
+    camera = MagicMock()
+    camera.capture_burst.return_value = [_make_frame(99)]
+    recognizer = MagicMock()
+    recognizer.recognize_burst.return_value = PlateValidationResult(
+        plate="AA000AA",
+        is_high_confidence=True,
+        used_fuzzy_match=False,
+    )
+    state_machine = MagicMock()
+    scan_time = datetime(2026, 12, 15, 8, 13, 22)
+
+    service = TruckTimeService(
+        settings=settings,
+        repo=repo,
+        camera=camera,
+        recognizer=recognizer,
+        state_machine=state_machine,
+    )
+    service.run_once(now=scan_time)
+
+    expected_file = tmp_path / "20261215081322-AA000AA.jpg"
+    assert expected_file.exists()
+
+
+def test_run_once_saves_debug_image_without_plate_when_none_detected(tmp_path) -> None:
+    settings = _make_settings(log_level="debug", debug_images_dir=str(tmp_path))
+    repo = MagicMock()
+    repo.get_known_plates.return_value = []
+    camera = MagicMock()
+    camera.capture_burst.return_value = [_make_frame(42)]
+    recognizer = MagicMock()
+    recognizer.recognize_burst.return_value = PlateValidationResult(
+        plate=None,
+        is_high_confidence=False,
+        used_fuzzy_match=False,
+    )
+    state_machine = MagicMock()
+    scan_time = datetime(2026, 12, 15, 8, 13, 22)
+
+    service = TruckTimeService(
+        settings=settings,
+        repo=repo,
+        camera=camera,
+        recognizer=recognizer,
+        state_machine=state_machine,
+    )
+    service.run_once(now=scan_time)
+
+    expected_file = tmp_path / "20261215081322.jpg"
+    assert expected_file.exists()
+
+
+def test_run_once_does_not_save_debug_image_when_info_level(tmp_path) -> None:
+    settings = _make_settings(log_level="INFO", debug_images_dir=str(tmp_path))
+    repo = MagicMock()
+    repo.get_known_plates.return_value = []
+    camera = MagicMock()
+    camera.capture_burst.return_value = [_make_frame(10)]
+    recognizer = MagicMock()
+    recognizer.recognize_burst.return_value = PlateValidationResult(
+        plate="AA000AA",
+        is_high_confidence=True,
+        used_fuzzy_match=False,
+    )
+    state_machine = MagicMock()
+
+    service = TruckTimeService(
+        settings=settings,
+        repo=repo,
+        camera=camera,
+        recognizer=recognizer,
+        state_machine=state_machine,
+    )
+    service.run_once(now=datetime(2026, 12, 15, 8, 13, 22))
+
+    assert list(tmp_path.iterdir()) == []

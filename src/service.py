@@ -193,6 +193,7 @@ def build_service(settings: Settings | None = None) -> TruckTimeService:
         high_conf=resolved.ocr_high_confidence,
         medium_conf=resolved.ocr_medium_confidence,
         max_fuzzy_distance=resolved.max_fuzzy_distance,
+        detector_model=resolved.detector_model,
     )
     state_machine = TruckStateMachine(
         repo=repo,

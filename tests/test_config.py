@@ -20,6 +20,7 @@ def test_settings_defaults(monkeypatch):
     assert s.ocr_high_confidence == 0.85
     assert s.ocr_medium_confidence == 0.55
     assert s.max_fuzzy_distance == 1
+    assert s.detector_model == "yolo-v9-s-608-license-plate-end2end"
     assert s.rtsp_retry_delay_seconds == 5
     assert s.rtsp_max_retry_delay_seconds == 60
     assert s.log_level == "INFO"

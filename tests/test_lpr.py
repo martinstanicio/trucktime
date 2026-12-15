@@ -180,6 +180,7 @@ def test_lazy_loads_cpu_only_alpr_on_first_predict(monkeypatch):
     result = recognizer.recognize_burst([_make_bgr_frame()], known_plates=[])
 
     assert len(created_kwargs) == 1
+    assert created_kwargs[0]["detector_model"] == "yolo-v9-s-608-license-plate-end2end"
     assert created_kwargs[0]["detector_providers"] == ["CPUExecutionProvider"]
     assert created_kwargs[0]["ocr_providers"] == ["CPUExecutionProvider"]
     assert result.plate == "AA123BB"

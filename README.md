@@ -77,6 +77,7 @@ All timing and recognition thresholds in `.env` are configurable with defaults:
 | `OCR_HIGH_CONFIDENCE` | `0.85` | Minimum confidence for direct acceptance & catalog updates |
 | `OCR_MEDIUM_CONFIDENCE` | `0.55` | Minimum confidence to attempt fuzzy matching |
 | `MAX_FUZZY_DISTANCE` | `1` | Maximum weighted edit distance for fuzzy matches |
+| `DETECTOR_MODEL` | `yolo-v9-s-608-license-plate-end2end` | ONNX license plate detector model (`fast-alpr`) |
 | `RTSP_RETRY_DELAY_SECONDS` | `5` | Initial RTSP reconnect backoff (seconds) |
 | `RTSP_MAX_RETRY_DELAY_SECONDS` | `60` | Maximum RTSP reconnect backoff (seconds) |
 | `LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`); `DEBUG` also saves processed frames |

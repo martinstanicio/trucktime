@@ -220,6 +220,7 @@ def test_build_service_wires_components_from_settings() -> None:
         high_conf=0.9,
         medium_conf=0.6,
         max_fuzzy_distance=2,
+        detector_model="yolo-v9-s-608-license-plate-end2end",
     )
     sm_cls.assert_called_once_with(
         repo=repo_cls.return_value,

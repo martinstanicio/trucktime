@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     ocr_high_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
     ocr_medium_confidence: float = Field(default=0.55, ge=0.0, le=1.0)
     max_fuzzy_distance: int = Field(default=1, ge=0)
+    detector_model: str = Field(
+        default="yolo-v9-s-608-license-plate-end2end",
+        min_length=1,
+    )
 
     rtsp_retry_delay_seconds: int = Field(default=5, gt=0)
     rtsp_max_retry_delay_seconds: int = Field(default=60, gt=0)

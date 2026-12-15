@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     rtsp_max_retry_delay_seconds: int = Field(default=60, gt=0)
 
     log_level: str = Field(default="INFO", min_length=1)
+    debug_images_dir: str = Field(default="out", min_length=1)
 
     @model_validator(mode="after")
     def _validate_cross_field_bounds(self) -> "Settings":

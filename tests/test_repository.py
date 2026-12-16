@@ -324,3 +324,48 @@ def test_pyodbc_error_resets_connection_even_when_rollback_succeeds(mocker):
 
     assert repo.get_open_stay() is None
     assert connect.call_count == 2
+
+
+def test_ensure_connection_reconnects_when_ping_fails(mocker):
+    conn1 = MagicMock()
+    conn1.closed = False
+    first_cursor = MagicMock()
+    first_cursor.fetchone.return_value = None
+    ping_cursor = MagicMock()
+    ping_cursor.execute.side_effect = pyodbc.OperationalError("08S01", "10054 forcibly closed")
+    conn1.cursor.side_effect = [first_cursor, ping_cursor]
+
+    conn2 = MagicMock()
+    conn2.closed = False
+    second_cursor = MagicMock()
+    second_cursor.fetchone.return_value = None
+    conn2.cursor.return_value = second_cursor
+
+    connect = mocker.patch("src.repository.pyodbc.connect", side_effect=[conn1, conn2])
+    mocker.patch("src.repository.time.monotonic", side_effect=[0.0, 0.0, 15.0, 15.0, 15.0])
+    repo = SqlServerRepository("Driver=ODBC;", idle_ping_seconds=10.0)
+
+    assert repo.get_open_stay() is None
+    assert connect.call_count == 1
+
+    # After >= 10s idle, pings conn1, detects 08S01, closes conn1, and reconnects on conn2
+    assert repo.get_open_stay() is None
+    conn1.close.assert_called_once()
+    assert connect.call_count == 2
+
+
+def test_ensure_connection_skips_ping_within_idle_window(mocker):
+    conn = MagicMock()
+    conn.closed = False
+    cursor = MagicMock()
+    cursor.fetchone.return_value = None
+    conn.cursor.return_value = cursor
+
+    mocker.patch("src.repository.pyodbc.connect", return_value=conn)
+    mocker.patch("src.repository.time.monotonic", side_effect=[100.0, 100.1, 100.2, 100.3])
+    repo = SqlServerRepository("Driver=ODBC;", idle_ping_seconds=10.0)
+
+    assert repo.get_open_stay() is None
+    assert repo.get_open_stay() is None
+    # Only 2 cursors opened (one per query); no SELECT 1 ping was sent
+    assert conn.cursor.call_count == 2

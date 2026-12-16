@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -78,15 +79,43 @@ class SqlServerRepository:
         connection_str: str,
         dispatch_table: str = "despachos_camiones",
         known_plates_table: str = "patentes_conocidas",
+        idle_ping_seconds: float = 10.0,
     ) -> None:
         self._connection_str = connection_str
         self._dispatch_table = _validate_table_name(dispatch_table)
         self._known_plates_table = _validate_table_name(known_plates_table)
+        self._idle_ping_seconds = idle_ping_seconds
         self._conn: pyodbc.Connection | None = None
+        self._last_used_at: float | None = None
 
     def _ensure_connection(self) -> pyodbc.Connection:
-        if self._conn is None or getattr(self._conn, "closed", False) is True:
-            self._conn = pyodbc.connect(self._connection_str, autocommit=False)
+        if self._conn is not None and getattr(self._conn, "closed", False) is not True:
+            idle_elapsed = (
+                self._idle_ping_seconds
+                if self._last_used_at is None
+                else time.monotonic() - self._last_used_at
+            )
+            if idle_elapsed < self._idle_ping_seconds:
+                return self._conn
+
+            ping_cursor: pyodbc.Cursor | None = None
+            try:
+                ping_cursor = self._conn.cursor()
+                ping_cursor.execute("SELECT 1")
+                self._last_used_at = time.monotonic()
+                return self._conn
+            except pyodbc.Error:
+                with suppress(Exception):
+                    self._conn.close()
+                self._conn = None
+                self._last_used_at = None
+            finally:
+                if ping_cursor is not None:
+                    with suppress(Exception):
+                        ping_cursor.close()
+
+        self._conn = pyodbc.connect(self._connection_str, autocommit=False)
+        self._last_used_at = time.monotonic()
         return self._conn
 
     @contextmanager
@@ -97,6 +126,7 @@ class SqlServerRepository:
             cursor = conn.cursor()
             yield cursor
             conn.commit()
+            self._last_used_at = time.monotonic()
         except Exception as exc:
             rollback_failed = False
             try:
@@ -122,6 +152,7 @@ class SqlServerRepository:
                     self._conn.close()
             finally:
                 self._conn = None
+                self._last_used_at = None
 
     def __enter__(self) -> SqlServerRepository:
         return self

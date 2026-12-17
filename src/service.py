@@ -101,20 +101,15 @@ class TruckTimeService:
             )
             return
 
-        known_plates = self.repo.get_known_plates()
-        result = self.recognizer.recognize_burst(frames, known_plates)
+        valid_plates = self.repo.get_valid_plates()
+        result = self.recognizer.recognize_burst(frames, valid_plates)
         if self.settings.log_level.strip().upper() == "DEBUG":
             self._save_debug_image(frames, scan_time, result.plate)
-        self.state_machine.process_scan(
-            result.plate,
-            scan_time,
-            is_high_confidence=result.is_high_confidence,
-        )
+        self.state_machine.process_scan(result.plate, scan_time)
         logger.info(
             "scan_completed",
             plate=result.plate,
-            is_high_confidence=result.is_high_confidence,
-            used_fuzzy_match=result.used_fuzzy_match,
+            confidence=round(result.confidence, 4),
         )
 
     def _save_debug_image(
@@ -180,7 +175,7 @@ def build_service(settings: Settings | None = None) -> TruckTimeService:
     repo = SqlServerRepository(
         connection_str=resolved.sql_connection_str,
         dispatch_table=resolved.dispatch_table_name,
-        known_plates_table=resolved.known_plates_table_name,
+        plates_table=resolved.plates_table_name,
     )
     camera = RtspCameraReader(
         rtsp_url=resolved.rtsp_url,
@@ -190,10 +185,9 @@ def build_service(settings: Settings | None = None) -> TruckTimeService:
         max_retry_delay_s=resolved.rtsp_max_retry_delay_seconds,
     )
     recognizer = PlateRecognizer(
-        high_conf=resolved.ocr_high_confidence,
-        medium_conf=resolved.ocr_medium_confidence,
-        max_fuzzy_distance=resolved.max_fuzzy_distance,
-        detector_model=resolved.detector_model,
+        model_path=resolved.model_path,
+        metadata_path=resolved.model_metadata_path,
+        confidence_threshold=resolved.model_confidence_threshold,
     )
     state_machine = TruckStateMachine(
         repo=repo,

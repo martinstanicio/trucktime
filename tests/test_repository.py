@@ -35,7 +35,7 @@ def test_invalid_table_names_rejected(mock_odbc, bad_name):
     with pytest.raises(ValueError):
         SqlServerRepository("Driver=ODBC;", dispatch_table=bad_name)
     with pytest.raises(ValueError):
-        SqlServerRepository("Driver=ODBC;", known_plates_table=bad_name)
+        SqlServerRepository("Driver=ODBC;", plates_table=bad_name)
     connect.assert_not_called()
 
 
@@ -231,34 +231,18 @@ def test_confirm_all_pending_exits_returns_rowcount(mock_odbc):
     conn.commit.assert_called_once()
 
 
-def test_get_known_plates(mock_odbc):
+def test_get_valid_plates(mock_odbc):
     _, conn, cursor = mock_odbc
-    cursor.fetchall.return_value = [("AA123BB",), ("XYZ789",)]
+    cursor.fetchall.return_value = [("AF894FG",), ("AF894FH",)]
     repo = SqlServerRepository("Driver=ODBC;")
 
-    plates = repo.get_known_plates()
-    assert plates == ["AA123BB", "XYZ789"]
+    plates = repo.get_valid_plates()
+    assert plates == {"AF894FG", "AF894FH"}
     sql = cursor.execute.call_args[0][0]
-    assert "patentes_conocidas" in sql
+    assert "[patentes]" in sql
     assert "SELECT patente" in sql
     conn.commit.assert_called_once()
-
-
-def test_upsert_known_plate_uses_merge(mock_odbc):
-    _, conn, cursor = mock_odbc
-    now = datetime(2026, 5, 1, 13, 0, 0)
-    repo = SqlServerRepository("Driver=ODBC;")
-
-    repo.upsert_known_plate("AA123BB", now)
-    sql, params = cursor.execute.call_args[0]
-    assert "MERGE" in sql
-    assert "patentes_conocidas" in sql
-    assert "WHEN MATCHED THEN" in sql
-    assert "WHEN NOT MATCHED THEN" in sql
-    assert "total_visitas" in sql
-    assert "ultima_vez_vista" in sql
-    assert params == ("AA123BB", now)
-    conn.commit.assert_called_once()
+    assert not hasattr(repo, "upsert_known_plate")
 
 
 def test_transaction_rolls_back_on_error(mock_odbc):

@@ -45,12 +45,10 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'dbo.patentes_conocidas', N'U') IS NULL
+IF OBJECT_ID(N'dbo.patentes', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.patentes_conocidas (
-        patente VARCHAR(7) PRIMARY KEY,
-        total_visitas INT NOT NULL DEFAULT 1,
-        ultima_vez_vista DATETIME2(0) NOT NULL
+    CREATE TABLE dbo.patentes (
+        patente VARCHAR(7) NOT NULL PRIMARY KEY
     );
 END;
 GO

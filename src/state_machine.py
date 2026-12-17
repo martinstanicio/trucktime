@@ -20,7 +20,6 @@ class TruckStateMachine:
         self,
         detected_plate: str | None,
         now: datetime,
-        is_high_confidence: bool = False,
     ) -> None:
         """Advance dispatch stay state for a single scan observation."""
         self.repo.confirm_expired_exits(now, self.confirmation_seconds)
@@ -30,9 +29,6 @@ class TruckStateMachine:
             self._handle_open_stay(open_stay, detected_plate, now)
         elif detected_plate is not None:
             self._handle_arrival(detected_plate, now)
-
-        if detected_plate is not None and is_high_confidence:
-            self.repo.upsert_known_plate(detected_plate, now)
 
     def _handle_open_stay(
         self, open_stay: StayRecord, detected_plate: str | None, now: datetime

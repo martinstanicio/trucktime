@@ -5,15 +5,22 @@ build-backend = "hatchling.build"
 [project]
 name = "trucktime"
 version = "0.1.0"
-description = "CPU-only Argentine trailer license plate monitoring service for Microsoft SQL Server 2023."
+description = "CPU-only custom neural network license plate monitoring service for Microsoft SQL Server 2023."
 requires-python = ">=3.11,<3.13"
 dependencies = [
+    "numpy",
     "opencv-python-headless",
     "onnxruntime",
-    "fast-alpr[onnx]",
     "pyodbc",
     "pydantic-settings",
     "structlog",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch",
+    "torchvision",
+    "scikit-learn",
 ]
 
 [dependency-groups]
@@ -26,6 +33,7 @@ dev = [
 
 [project.scripts]
 trucktime = "src.__main__:main"
+trucktime-train = "src.train:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

@@ -12,15 +12,14 @@ def test_settings_defaults(monkeypatch):
     )
     s = Settings(_env_file=None)
     assert s.dispatch_table_name == "despachos_camiones"
-    assert s.known_plates_table_name == "patentes_conocidas"
+    assert s.plates_table_name == "patentes"
     assert s.scan_interval_seconds == 60
     assert s.confirmation_seconds == 900
     assert s.frames_per_scan == 3
     assert s.frame_capture_interval_ms == 300
-    assert s.ocr_high_confidence == 0.85
-    assert s.ocr_medium_confidence == 0.55
-    assert s.max_fuzzy_distance == 1
-    assert s.detector_model == "yolo-v9-s-608-license-plate-end2end"
+    assert s.model_path == "models/plate_classifier.onnx"
+    assert s.model_metadata_path == "models/plate_classifier.json"
+    assert s.model_confidence_threshold is None
     assert s.rtsp_retry_delay_seconds == 5
     assert s.rtsp_max_retry_delay_seconds == 60
     assert s.log_level == "INFO"
@@ -30,11 +29,19 @@ def test_settings_defaults(monkeypatch):
 def test_settings_override_from_env(monkeypatch):
     monkeypatch.setenv("RTSP_URL", "rtsp://cam/stream")
     monkeypatch.setenv("SQL_CONNECTION_STR", "Driver=ODBC;Server=localhost;")
+    monkeypatch.setenv("PLATES_TABLE_NAME", "patentes_flota")
     monkeypatch.setenv("SCAN_INTERVAL_SECONDS", "30")
     monkeypatch.setenv("CONFIRMATION_SECONDS", "600")
+    monkeypatch.setenv("MODEL_PATH", "custom/model.onnx")
+    monkeypatch.setenv("MODEL_METADATA_PATH", "custom/model.json")
+    monkeypatch.setenv("MODEL_CONFIDENCE_THRESHOLD", "0.82")
     s = Settings(_env_file=None)
+    assert s.plates_table_name == "patentes_flota"
     assert s.scan_interval_seconds == 30
     assert s.confirmation_seconds == 600
+    assert s.model_path == "custom/model.onnx"
+    assert s.model_metadata_path == "custom/model.json"
+    assert s.model_confidence_threshold == pytest.approx(0.82)
 
 
 @pytest.mark.parametrize(
@@ -44,11 +51,8 @@ def test_settings_override_from_env(monkeypatch):
         ("CONFIRMATION_SECONDS", "-5"),
         ("FRAMES_PER_SCAN", "0"),
         ("FRAME_CAPTURE_INTERVAL_MS", "0"),
-        ("OCR_HIGH_CONFIDENCE", "1.1"),
-        ("OCR_MEDIUM_CONFIDENCE", "-0.1"),
-        ("OCR_MEDIUM_CONFIDENCE", "0.85"),
-        ("OCR_MEDIUM_CONFIDENCE", "0.90"),
-        ("MAX_FUZZY_DISTANCE", "-1"),
+        ("MODEL_CONFIDENCE_THRESHOLD", "-0.1"),
+        ("MODEL_CONFIDENCE_THRESHOLD", "1.1"),
         ("RTSP_RETRY_DELAY_SECONDS", "0"),
         ("RTSP_MAX_RETRY_DELAY_SECONDS", "2"),
     ],

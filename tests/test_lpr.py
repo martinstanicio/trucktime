@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
-import pytest
 
 from src.lpr import PlateRecognizer, RecognitionResult
 from src.model_io import ModelMetadata

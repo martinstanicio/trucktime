@@ -6,6 +6,9 @@ pkgs.mkShell {
     python312
     unixodbc
     uv
+    (pkgs.writeShellScriptBin "colab" ''
+      exec ${pkgs.uv}/bin/uvx --from google-colab-cli colab "$@"
+    '')
   ];
 
   env = {

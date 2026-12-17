@@ -22,7 +22,9 @@ def validate_roi(roi: tuple[float, float, float, float] | None) -> None:
         raise ValueError(f"Expected ROI with 4 floats (x1, y1, x2, y2), got {roi!r}")
     x1, y1, x2, y2 = roi
     if not (0.0 <= x1 < x2 <= 1.0 and 0.0 <= y1 < y2 <= 1.0):
-        raise ValueError(f"Invalid normalized ROI {roi!r}; expected 0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1")
+        raise ValueError(
+            f"Invalid normalized ROI {roi!r}; expected 0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1"
+        )
 
 
 @dataclass(frozen=True)

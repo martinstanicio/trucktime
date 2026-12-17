@@ -64,7 +64,7 @@ class PlateRecognizer:
         frames: Sequence[np.ndarray],
         valid_plates: Collection[str],
     ) -> RecognitionResult:
-        """Classify a burst of frames via softmax averaging and exact match against `valid_plates`."""
+        """Classify a burst via softmax averaging and exact match against `valid_plates`."""
         if not frames:
             return _EMPTY_RESULT
 

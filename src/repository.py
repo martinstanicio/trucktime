@@ -66,9 +66,7 @@ class DispatchRepository(Protocol):
 
     def confirm_all_pending_exits(self) -> int: ...
 
-    def get_known_plates(self) -> list[str]: ...
-
-    def upsert_known_plate(self, patente: str, now: datetime) -> None: ...
+    def get_valid_plates(self) -> set[str]: ...
 
 
 class SqlServerRepository:
@@ -78,12 +76,12 @@ class SqlServerRepository:
         self,
         connection_str: str,
         dispatch_table: str = "despachos_camiones",
-        known_plates_table: str = "patentes_conocidas",
+        plates_table: str = "patentes",
         idle_ping_seconds: float = 10.0,
     ) -> None:
         self._connection_str = connection_str
         self._dispatch_table = _validate_table_name(dispatch_table)
-        self._known_plates_table = _validate_table_name(known_plates_table)
+        self._plates_table = _validate_table_name(plates_table)
         self._idle_ping_seconds = idle_ping_seconds
         self._conn: pyodbc.Connection | None = None
         self._last_used_at: float | None = None
@@ -252,25 +250,9 @@ class SqlServerRepository:
             cursor.execute(sql)
             return int(cursor.rowcount)
 
-    def get_known_plates(self) -> list[str]:
-        """Return all stored license plates from the known-plates table."""
-        sql = f"SELECT patente FROM [{self._known_plates_table}] ORDER BY patente ASC"
+    def get_valid_plates(self) -> set[str]:
+        """Return all valid license plates from the exact-match plates table."""
+        sql = f"SELECT patente FROM [{self._plates_table}]"
         with self._transaction() as cursor:
             cursor.execute(sql)
-            return [str(row[0]) for row in cursor.fetchall()]
-
-    def upsert_known_plate(self, patente: str, now: datetime) -> None:
-        """Insert a known plate or increment its visit count and last-seen time."""
-        sql = (
-            f"MERGE [{self._known_plates_table}] WITH (HOLDLOCK) AS target "
-            f"USING (SELECT ? AS patente, ? AS ultima_vez_vista) AS source "
-            f"ON target.patente = source.patente "
-            f"WHEN MATCHED THEN "
-            f"UPDATE SET total_visitas = target.total_visitas + 1, "
-            f"ultima_vez_vista = source.ultima_vez_vista "
-            f"WHEN NOT MATCHED THEN "
-            f"INSERT (patente, total_visitas, ultima_vez_vista) "
-            f"VALUES (source.patente, 1, source.ultima_vez_vista);"
-        )
-        with self._transaction() as cursor:
-            cursor.execute(sql, (patente, now))
+            return {str(row[0]) for row in cursor.fetchall()}

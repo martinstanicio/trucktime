@@ -13,12 +13,11 @@ class FakeRepository:
 
     def __init__(self) -> None:
         self.stays: list[StayRecord] = []
-        self.known_plates: dict[str, tuple[int, datetime]] = {}
+        self.valid_plates: set[str] = set()
         self._next_id = 1
         self.mark_exit_calls: list[tuple[int, datetime, bool]] = []
         self.clear_exit_calls: list[int] = []
         self.insert_arrival_calls: list[tuple[str, datetime]] = []
-        self.upsert_known_plate_calls: list[tuple[str, datetime]] = []
 
     def get_open_stay(self) -> StayRecord | None:
         open_stays = [
@@ -100,16 +99,8 @@ class FakeRepository:
                 confirmed_count += 1
         return confirmed_count
 
-    def get_known_plates(self) -> list[str]:
-        return sorted(self.known_plates.keys())
-
-    def upsert_known_plate(self, patente: str, now: datetime) -> None:
-        self.upsert_known_plate_calls.append((patente, now))
-        if patente in self.known_plates:
-            count, _ = self.known_plates[patente]
-            self.known_plates[patente] = (count + 1, now)
-        else:
-            self.known_plates[patente] = (1, now)
+    def get_valid_plates(self) -> set[str]:
+        return set(self.valid_plates)
 
 
 def _ts(minutes: int = 0) -> datetime:
@@ -243,22 +234,6 @@ def test_direct_plate_swap_confirms_old_and_opens_new() -> None:
     assert second.hora_salida is None
     assert second.confirmacion is False
     assert repo.mark_exit_calls == [(first.id, _ts(4), True)]
-
-
-def test_high_confidence_updates_known_plates() -> None:
-    repo = FakeRepository()
-    sm = TruckStateMachine(repo, confirmation_seconds=900)
-
-    sm.process_scan("AA123BB", _ts(0), is_high_confidence=False)
-    assert repo.upsert_known_plate_calls == []
-    assert repo.get_known_plates() == []
-
-    sm.process_scan("AA123BB", _ts(1), is_high_confidence=True)
-    assert repo.upsert_known_plate_calls == [("AA123BB", _ts(1))]
-    assert repo.get_known_plates() == ["AA123BB"]
-
-    sm.process_scan(None, _ts(2), is_high_confidence=True)
-    assert repo.upsert_known_plate_calls == [("AA123BB", _ts(1))]
 
 
 def test_no_plate_when_bay_empty_is_noop() -> None:

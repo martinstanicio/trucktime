@@ -89,6 +89,31 @@ def test_split_by_sessions_falls_back_chronologically_for_single_session() -> No
     assert max(s.timestamp for s in train) < min(s.timestamp for s in val)
 
 
+def test_split_by_sessions_avoids_starving_train_on_unbalanced_sessions() -> None:
+    base = datetime(2026, 12, 17, 8, 0, 0)
+    # One huge session (180 frames) and one small session (5 frames)
+    huge = [
+        DatasetSample(
+            path=Path(f"huge_{i}.jpg"), label="AF894FG", timestamp=base + timedelta(minutes=i)
+        )
+        for i in range(180)
+    ]
+    small = [
+        DatasetSample(
+            path=Path(f"small_{i}.jpg"),
+            label="AF894FG",
+            timestamp=base + timedelta(hours=6, minutes=i),
+        )
+        for i in range(5)
+    ]
+    samples = huge + small
+
+    for seed in range(10):
+        train, val = split_by_sessions(samples, val_ratio=0.2, session_gap_minutes=30, seed=seed)
+        assert len(train) == 180
+        assert len(val) == 5
+
+
 def test_calibrate_threshold_selects_high_f1_threshold() -> None:
     # Classes: 0=NONE, 1=AF894FG, 2=AF894FH
     # Uncertain wrong plate predictions have prob 0.55; true plate predictions have prob 0.90.

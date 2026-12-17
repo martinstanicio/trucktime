@@ -139,16 +139,24 @@ def split_by_sessions(
         shuffled_indices = list(range(len(sessions)))
         rng.shuffle(shuffled_indices)
         target_val = max(1, round(len(class_samples) * val_ratio))
+        max_val = max(target_val, len(class_samples) // 2)
 
         val_indices: set[int] = set()
         val_total = 0
         for idx in shuffled_indices:
             if len(val_indices) >= len(sessions) - 1:
                 break
+            session_len = len(sessions[idx])
+            if val_total + session_len > max_val:
+                continue
             val_indices.add(idx)
-            val_total += len(sessions[idx])
+            val_total += session_len
             if val_total >= target_val:
                 break
+
+        if not val_indices:
+            smallest_idx = min(shuffled_indices, key=lambda idx: len(sessions[idx]))
+            val_indices.add(smallest_idx)
 
         for idx, session in enumerate(sessions):
             if idx in val_indices:

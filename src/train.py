@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import copy
 import importlib
+import inspect
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -227,6 +228,29 @@ def _train_epoch(
             optimizer.zero_grad(set_to_none=True)
 
     return running_loss / max(1, total_samples)
+
+
+def _export_to_onnx(
+    torch: Any,
+    model_cpu: Any,
+    dummy_input: Any,
+    onnx_path: Path,
+) -> None:
+    """Export PyTorch model to a single-file opset-17 ONNX graph (PyTorch >= 2.9 safe)."""
+    export_kwargs: dict[str, Any] = {
+        "input_names": ["input"],
+        "output_names": ["logits"],
+        "dynamic_axes": {"input": {0: "batch"}, "logits": {0: "batch"}},
+        "opset_version": 17,
+    }
+    try:
+        params = inspect.signature(torch.onnx.export).parameters
+    except (TypeError, ValueError):
+        params = {}
+    if "dynamo" in params:
+        export_kwargs["dynamo"] = False
+
+    torch.onnx.export(model_cpu, dummy_input, str(onnx_path), **export_kwargs)
 
 
 def _verify_onnx_parity(
@@ -467,15 +491,7 @@ def train_and_export(config: TrainConfig) -> ModelMetadata:
 
     model_cpu = model.to("cpu").eval()
     dummy_input = torch.randn(1, 3, config.input_height, config.input_width, dtype=torch.float32)
-    torch.onnx.export(
-        model_cpu,
-        dummy_input,
-        str(onnx_path),
-        input_names=["input"],
-        output_names=["logits"],
-        dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
-        opset_version=17,
-    )
+    _export_to_onnx(torch, model_cpu, dummy_input, onnx_path)
     _verify_onnx_parity(torch, model_cpu, onnx_path, config.input_height, config.input_width)
 
     metadata = ModelMetadata(

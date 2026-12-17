@@ -7,7 +7,7 @@ pkgs.mkShell {
     unixodbc
     uv
     (pkgs.writeShellScriptBin "colab" ''
-      exec ${pkgs.uv}/bin/uvx --from google-colab-cli colab "$@"
+      exec ${pkgs.uv}/bin/uvx --with keyrings.alt --from google-colab-cli colab "$@"
     '')
   ];
 

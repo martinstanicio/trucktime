@@ -23,6 +23,8 @@ def test_settings_defaults(monkeypatch):
     assert s.rtsp_retry_delay_seconds == 5
     assert s.rtsp_max_retry_delay_seconds == 60
     assert s.log_level == "INFO"
+    assert s.log_file is None
+    assert s.log_retention_days == 14
     assert s.debug_images_dir == "out"
 
 
@@ -35,6 +37,8 @@ def test_settings_override_from_env(monkeypatch):
     monkeypatch.setenv("MODEL_PATH", "custom/model.onnx")
     monkeypatch.setenv("MODEL_METADATA_PATH", "custom/model.json")
     monkeypatch.setenv("MODEL_CONFIDENCE_THRESHOLD", "0.82")
+    monkeypatch.setenv("LOG_FILE", "logs/trucktime.log")
+    monkeypatch.setenv("LOG_RETENTION_DAYS", "30")
     s = Settings(_env_file=None)
     assert s.plates_table_name == "patentes_flota"
     assert s.scan_interval_seconds == 30
@@ -42,6 +46,8 @@ def test_settings_override_from_env(monkeypatch):
     assert s.model_path == "custom/model.onnx"
     assert s.model_metadata_path == "custom/model.json"
     assert s.model_confidence_threshold == pytest.approx(0.82)
+    assert s.log_file == "logs/trucktime.log"
+    assert s.log_retention_days == 30
 
 
 @pytest.mark.parametrize(
@@ -55,6 +61,7 @@ def test_settings_override_from_env(monkeypatch):
         ("MODEL_CONFIDENCE_THRESHOLD", "1.1"),
         ("RTSP_RETRY_DELAY_SECONDS", "0"),
         ("RTSP_MAX_RETRY_DELAY_SECONDS", "2"),
+        ("LOG_RETENTION_DAYS", "0"),
     ],
 )
 def test_settings_validation_rejects_invalid_bounds(monkeypatch, env_var, value):

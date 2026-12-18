@@ -13,7 +13,11 @@ from src.service import build_service, configure_logging
 def main() -> None:
     """Load settings, configure logging, wire signal handlers, and run the service."""
     settings = Settings()
-    configure_logging(settings.log_level)
+    configure_logging(
+        settings.log_level,
+        log_file=settings.log_file,
+        log_retention_days=settings.log_retention_days,
+    )
 
     stop_event = threading.Event()
 

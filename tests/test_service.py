@@ -233,6 +233,28 @@ def test_configure_logging_sets_root_level() -> None:
     assert logging.getLogger().level == logging.INFO
 
 
+def test_configure_logging_attaches_timed_rotating_file_handler(tmp_path) -> None:
+    from logging.handlers import TimedRotatingFileHandler
+
+    log_path = tmp_path / "logs" / "trucktime.log"
+    try:
+        configure_logging("INFO", log_file=str(log_path), log_retention_days=7)
+        root_handlers = logging.getLogger().handlers
+        file_handlers = [h for h in root_handlers if isinstance(h, TimedRotatingFileHandler)]
+        assert len(file_handlers) == 1
+        assert file_handlers[0].backupCount == 7
+
+        logging.getLogger("test.rotating").info("rotating_log_check")
+        for h in file_handlers:
+            h.flush()
+
+        content = log_path.read_text(encoding="utf-8")
+        assert "rotating_log_check" in content
+        assert "\x1b[" not in content
+    finally:
+        configure_logging("INFO")
+
+
 def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
     from src.__main__ import main
 
@@ -254,7 +276,7 @@ def test_main_registers_signals_and_runs_service(monkeypatch) -> None:
     ):
         main()
 
-    log_mock.assert_called_once_with("WARNING")
+    log_mock.assert_called_once_with("WARNING", log_file=None, log_retention_days=14)
     build_mock.assert_called_once_with(settings)
     assert signal.SIGINT in registered_signals
     assert signal.SIGTERM in registered_signals

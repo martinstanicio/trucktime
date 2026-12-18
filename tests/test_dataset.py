@@ -10,6 +10,7 @@ import numpy as np
 from src.dataset import (
     NONE_CLASS,
     DatasetSample,
+    audit_dataset,
     calibrate_threshold,
     parse_dataset_dir,
     split_by_sessions,
@@ -134,3 +135,21 @@ def test_calibrate_threshold_selects_high_f1_threshold() -> None:
     threshold = calibrate_threshold(probs, y_true, none_index=0, fallback=0.75)
 
     assert 0.60 <= threshold <= 0.89
+
+
+def test_audit_dataset_detects_invalid_plates_sandwiched_none_and_day_night(tmp_path: Path) -> None:
+    (tmp_path / "20261217100000-AF894FG.jpg").write_bytes(b"img")  # day
+    (tmp_path / "20261217100100.jpg").write_bytes(b"img")  # sandwiched NONE between AF894FG
+    (tmp_path / "20261217100200-AF894FG.jpg").write_bytes(b"img")  # day
+    (tmp_path / "20261217230000-AF894FG.jpg").write_bytes(b"img")  # night
+    (tmp_path / "20261217230500-FF894FG.jpg").write_bytes(b"img")  # invalid plate
+    (tmp_path / "weird_file.jpg").write_bytes(b"img")  # unrecognized name
+
+    report = audit_dataset(tmp_path, valid_plates={"AF894FG", "AF894FH"})
+
+    assert report.total_image_files == 6
+    assert report.unrecognized_files == ["weird_file.jpg"]
+    assert report.invalid_plate_files == [("20261217230500-FF894FG.jpg", "FF894FG")]
+    assert report.sandwiched_none_files == [("20261217100100.jpg", "AF894FG")]
+    assert report.class_day_night["AF894FG"] == (2, 1)
+    assert report.missing_valid_plates == ["AF894FH"]

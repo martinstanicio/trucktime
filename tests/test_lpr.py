@@ -143,3 +143,27 @@ def test_recognize_burst_handles_empty_burst_and_failing_frames() -> None:
     assert rec_fail.recognize_burst([_frame()], {"AF894FG"}) == RecognitionResult(
         plate=None, confidence=0.0
     )
+
+
+def test_recognize_burst_skips_non_finite_logits() -> None:
+    meta = _make_metadata()
+    session = FakeOnnxSession(
+        [
+            np.array([[np.nan, 1.0, 0.0, 0.0]], dtype=np.float32),
+            np.array([[0.0, np.inf, 0.0, 0.0]], dtype=np.float32),
+            np.array([[0.0, 10.0, 0.0, 0.0]], dtype=np.float32),
+        ]
+    )
+    recognizer = PlateRecognizer(session=session, metadata=meta)
+
+    result = recognizer.recognize_burst([_frame(1), _frame(2), _frame(3)], {"AF894FG"})
+
+    assert result.plate == "AF894FG"
+    assert result.confidence > 0.99
+
+
+def test_get_model_plates_excludes_none_class() -> None:
+    meta = _make_metadata(classes=("NONE", "AF894FG", "AF894FH"))
+    recognizer = PlateRecognizer(session=FakeOnnxSession([]), metadata=meta)
+
+    assert recognizer.get_model_plates() == {"AF894FG", "AF894FH"}

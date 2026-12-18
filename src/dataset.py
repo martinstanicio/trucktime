@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import random
 import re
-from collections import defaultdict
+import sys
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -210,3 +212,198 @@ def calibrate_threshold(
     if fallback in best_thresholds:
         return fallback
     return float(min(best_thresholds, key=lambda t: abs(t - fallback)))
+
+
+@dataclass(frozen=True)
+class AuditReport:
+    """Summary of dataset hygiene checks before training."""
+
+    total_image_files: int
+    parsed_samples: int
+    class_counts: dict[str, int]
+    class_day_night: dict[str, tuple[int, int]]
+    class_sessions: dict[str, int]
+    unrecognized_files: list[str]
+    invalid_plate_files: list[tuple[str, str]]
+    sandwiched_none_files: list[tuple[str, str]]
+    missing_valid_plates: list[str]
+
+
+def _is_night(ts: datetime) -> bool:
+    return ts.hour >= 20 or ts.hour < 7
+
+
+def audit_dataset(
+    data_dir: str | Path,
+    valid_plates: Collection[str] | None = None,
+    session_gap_minutes: int = 30,
+) -> AuditReport:
+    """Inspect a flat dataset folder for invalid labels, sandwiched NONEs, and day/night balance."""
+    root = Path(data_dir)
+    if not root.is_dir():
+        raise FileNotFoundError(f"Dataset directory does not exist: {root}")
+
+    allowed = (
+        {plate.strip().upper() for plate in valid_plates if plate.strip()}
+        if valid_plates is not None
+        else None
+    )
+
+    total_image_files = 0
+    unrecognized_files: list[str] = []
+    invalid_plate_files: list[tuple[str, str]] = []
+    ordered_entries: list[DatasetSample] = []
+
+    for entry in sorted(root.iterdir(), key=lambda p: p.name):
+        if not entry.is_file() or entry.suffix.lower() not in _VALID_SUFFIXES:
+            continue
+        total_image_files += 1
+        stem = entry.stem
+        plate_match = _PLATE_STEM_RE.match(stem)
+        if plate_match:
+            ts = _parse_timestamp(plate_match.group(1))
+            if ts is None:
+                unrecognized_files.append(entry.name)
+                continue
+            plate = plate_match.group(2).upper()
+            if allowed is not None and plate not in allowed:
+                invalid_plate_files.append((entry.name, plate))
+            ordered_entries.append(DatasetSample(path=entry, label=plate, timestamp=ts))
+            continue
+
+        none_match = _NONE_STEM_RE.match(stem)
+        if none_match:
+            ts = _parse_timestamp(none_match.group(1))
+            if ts is None:
+                unrecognized_files.append(entry.name)
+                continue
+            ordered_entries.append(DatasetSample(path=entry, label=NONE_CLASS, timestamp=ts))
+            continue
+
+        unrecognized_files.append(entry.name)
+
+    ordered_entries.sort(key=lambda s: (s.timestamp, s.path.name))
+    sandwiched_none_files: list[tuple[str, str]] = []
+    for idx, sample in enumerate(ordered_entries):
+        if sample.label != NONE_CLASS:
+            continue
+        prev_label = ordered_entries[idx - 1].label if idx > 0 else None
+        next_label = ordered_entries[idx + 1].label if idx + 1 < len(ordered_entries) else None
+        if prev_label is not None and prev_label != NONE_CLASS and prev_label == next_label:
+            sandwiched_none_files.append((sample.path.name, prev_label))
+
+    valid_samples = [
+        s for s in ordered_entries if s.label == NONE_CLASS or allowed is None or s.label in allowed
+    ]
+    counts = dict(sorted(Counter(s.label for s in valid_samples).items()))
+    by_class: dict[str, list[DatasetSample]] = defaultdict(list)
+    for sample in valid_samples:
+        by_class[sample.label].append(sample)
+
+    class_day_night: dict[str, tuple[int, int]] = {}
+    class_sessions: dict[str, int] = {}
+    for label in sorted(by_class):
+        cls_samples = by_class[label]
+        night_count = sum(1 for s in cls_samples if _is_night(s.timestamp))
+        day_count = len(cls_samples) - night_count
+        class_day_night[label] = (day_count, night_count)
+        class_sessions[label] = len(_group_into_sessions(cls_samples, session_gap_minutes))
+
+    missing_valid_plates = (
+        sorted(plate for plate in allowed if plate not in counts) if allowed is not None else []
+    )
+
+    return AuditReport(
+        total_image_files=total_image_files,
+        parsed_samples=len(valid_samples),
+        class_counts=counts,
+        class_day_night=class_day_night,
+        class_sessions=class_sessions,
+        unrecognized_files=unrecognized_files,
+        invalid_plate_files=invalid_plate_files,
+        sandwiched_none_files=sandwiched_none_files,
+        missing_valid_plates=missing_valid_plates,
+    )
+
+
+def format_audit_report(report: AuditReport) -> str:
+    """Render an `AuditReport` as a concise human-readable text summary."""
+    lines = [
+        f"Image files scanned: {report.total_image_files} | Valid samples: {report.parsed_samples}",
+        "",
+        f"{'Class':<10} {'Total':>6} {'Day':>6} {'Night':>6} {'Sessions':>9}",
+        "-" * 41,
+    ]
+    for label, total in report.class_counts.items():
+        day_count, night_count = report.class_day_night[label]
+        sessions = report.class_sessions[label]
+        lines.append(f"{label:<10} {total:>6} {day_count:>6} {night_count:>6} {sessions:>9}")
+
+    if report.missing_valid_plates:
+        lines.append(f"\nMissing valid plates (0 images): {', '.join(report.missing_valid_plates)}")
+    if report.unrecognized_files:
+        lines.append(f"\nUnrecognized filenames ({len(report.unrecognized_files)}):")
+        lines.extend(f"  - {name}" for name in report.unrecognized_files[:20])
+    if report.invalid_plate_files:
+        lines.append(f"\nInvalid plate labels ({len(report.invalid_plate_files)}):")
+        lines.extend(f"  - {name} ({plate})" for name, plate in report.invalid_plate_files[:30])
+    if report.sandwiched_none_files:
+        lines.append(f"\nSandwiched NONE files ({len(report.sandwiched_none_files)}):")
+        lines.extend(
+            f"  - {name} (between {plate})" for name, plate in report.sandwiched_none_files[:20]
+        )
+    if (
+        not report.missing_valid_plates
+        and not report.unrecognized_files
+        and not report.invalid_plate_files
+        and not report.sandwiched_none_files
+    ):
+        lines.append("\nNo dataset hygiene issues detected.")
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """CLI entrypoint for auditing a TruckTime dataset directory."""
+    parser = argparse.ArgumentParser(
+        description="Audit a TruckTime dataset folder before training."
+    )
+    parser.add_argument("--data-dir", type=Path, required=True, help="Folder of labeled images")
+    parser.add_argument(
+        "--plates",
+        type=str,
+        default=None,
+        help="Optional comma-separated list of valid plates (e.g. AF894FG,AF894FH,...)",
+    )
+    parser.add_argument(
+        "--session-gap-minutes",
+        type=int,
+        default=30,
+        help="Gap in minutes separating temporal sessions per class",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit with code 1 if any hygiene issue is detected",
+    )
+    args = parser.parse_args(argv)
+    valid_plates = (
+        [p.strip().upper() for p in args.plates.split(",") if p.strip()] if args.plates else None
+    )
+    report = audit_dataset(
+        args.data_dir,
+        valid_plates=valid_plates,
+        session_gap_minutes=args.session_gap_minutes,
+    )
+    print(format_audit_report(report))
+    has_issues = bool(
+        report.unrecognized_files
+        or report.invalid_plate_files
+        or report.sandwiched_none_files
+        or report.missing_valid_plates
+    )
+    if args.strict and has_issues:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

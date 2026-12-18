@@ -35,6 +35,7 @@ dev = [
 [project.scripts]
 trucktime = "src.__main__:main"
 trucktime-train = "src.train:main"
+trucktime-audit = "src.dataset:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

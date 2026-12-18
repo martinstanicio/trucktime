@@ -27,14 +27,16 @@ class RecognitionResult:
 _EMPTY_RESULT = RecognitionResult(plate=None, confidence=0.0)
 
 
-def _softmax(logits: np.ndarray) -> np.ndarray:
-    """Compute numerically stable 1D softmax probabilities from raw logits."""
+def _softmax(logits: np.ndarray) -> np.ndarray | None:
+    """Compute numerically stable 1D softmax probabilities, or None if logits are non-finite."""
     vec = np.asarray(logits, dtype=np.float32).reshape(-1)
+    if vec.size == 0 or not np.all(np.isfinite(vec)):
+        return None
     shifted = vec - float(np.max(vec))
     exps = np.exp(shifted)
     total = float(np.sum(exps))
     if total <= 0.0 or not np.isfinite(total):
-        return np.zeros_like(vec, dtype=np.float32)
+        return None
     return (exps / total).astype(np.float32)
 
 
@@ -79,6 +81,9 @@ class PlateRecognizer:
                 tensor = preprocess_frame(frame, metadata)
                 raw_outputs = session.run(None, {input_name: tensor})
                 probs = _softmax(raw_outputs[0])
+                if probs is None:
+                    logger.warning("lpr_non_finite_logits")
+                    continue
                 if probs.shape[0] != len(metadata.classes):
                     logger.warning(
                         "onnx_output_size_mismatch",
@@ -116,6 +121,11 @@ class PlateRecognizer:
             return RecognitionResult(plate=None, confidence=best_prob)
 
         return RecognitionResult(plate=best_class, confidence=best_prob)
+
+    def get_model_plates(self) -> set[str]:
+        """Return the set of plate classes the ONNX model was trained to recognize."""
+        metadata = self._get_metadata()
+        return {cls for cls in metadata.classes if cls != metadata.none_class}
 
     def _get_metadata(self) -> ModelMetadata:
         if self._metadata is None:

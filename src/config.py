@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     rtsp_max_retry_delay_seconds: int = Field(default=60, gt=0)
 
     log_level: str = Field(default="INFO", min_length=1)
+    log_file: str | None = Field(default=None, min_length=1)
+    log_retention_days: int = Field(default=14, ge=1)
     debug_images_dir: str = Field(default="out", min_length=1)
 
     @model_validator(mode="after")

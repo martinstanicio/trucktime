@@ -3,6 +3,7 @@
 .env
 .superpowers/
 out/
+logs/
 __pycache__/
 .pytest_cache/
 *.pyc

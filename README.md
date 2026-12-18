@@ -77,6 +77,8 @@ Copiá [.env.example](.env.example) a `.env` y configurá `RTSP_URL` y `SQL_CONN
 | `RTSP_RETRY_DELAY_SECONDS` | `5` | Espera inicial de reconexión RTSP (segundos) |
 | `RTSP_MAX_RETRY_DELAY_SECONDS` | `60` | Espera máxima de reconexión RTSP (segundos) |
 | `LOG_LEVEL` | `INFO` | Nivel de log (`DEBUG` guarda frames en `DEBUG_IMAGES_DIR`) |
+| `LOG_FILE` | *(opcional)* | Archivo de log con rotación diaria a medianoche (ej. `logs/trucktime.log`) |
+| `LOG_RETENTION_DAYS` | `14` | Cantidad de días de logs rotados a conservar |
 | `DEBUG_IMAGES_DIR` | `out` | Carpeta de capturas `YYYYMMDDHHMMSS[-PATENTE].jpg` en modo `DEBUG` |
 
 ---

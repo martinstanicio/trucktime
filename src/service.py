@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import logging.handlers
 import threading
 from collections.abc import Sequence
 from datetime import datetime
@@ -21,15 +22,36 @@ from src.state_machine import TruckStateMachine
 logger = structlog.get_logger(__name__)
 
 
-def configure_logging(log_level: str = "INFO") -> None:
-    """Configure stdlib logging and structlog for console/service output."""
+def configure_logging(
+    log_level: str = "INFO",
+    log_file: str | None = None,
+    log_retention_days: int = 14,
+) -> None:
+    """Configure stdlib logging (console + optional daily rotating file) and structlog."""
     numeric_level = logging.getLevelNamesMapping().get(log_level.strip().upper())
     if numeric_level is None:
         raise ValueError(f"Invalid log_level {log_level!r}")
+    if log_retention_days < 1:
+        raise ValueError("log_retention_days must be >= 1")
+
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if log_file:
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(
+            logging.handlers.TimedRotatingFileHandler(
+                filename=str(log_path),
+                when="midnight",
+                interval=1,
+                backupCount=log_retention_days,
+                encoding="utf-8",
+            )
+        )
 
     logging.basicConfig(
         format="%(message)s",
         level=numeric_level,
+        handlers=handlers,
         force=True,
     )
     structlog.configure(
@@ -43,7 +65,7 @@ def configure_logging(log_level: str = "INFO") -> None:
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
             structlog.processors.UnicodeDecoder(),
-            structlog.dev.ConsoleRenderer(),
+            structlog.dev.ConsoleRenderer(colors=log_file is None),
         ],
         wrapper_class=structlog.stdlib.BoundLogger,
         logger_factory=structlog.stdlib.LoggerFactory(),

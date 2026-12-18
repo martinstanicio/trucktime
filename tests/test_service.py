@@ -382,3 +382,32 @@ def test_run_once_does_not_save_debug_image_when_info_level(tmp_path) -> None:
     service.run_once(now=datetime(2026, 12, 15, 8, 13, 22))
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_run_once_warns_when_model_and_db_plates_mismatch() -> None:
+    settings = _make_settings()
+    repo = MagicMock()
+    repo.get_valid_plates.return_value = {"AF894FG", "AF894FM"}
+    camera = MagicMock()
+    camera.capture_burst.return_value = [_make_frame(1)]
+    recognizer = MagicMock()
+    recognizer.get_model_plates.return_value = {"AF894FG", "AF894FH"}
+    recognizer.recognize_burst.return_value = RecognitionResult(plate="AF894FG", confidence=0.98)
+    state_machine = MagicMock()
+
+    service = TruckTimeService(
+        settings=settings,
+        repo=repo,
+        camera=camera,
+        recognizer=recognizer,
+        state_machine=state_machine,
+    )
+    with patch("src.service.logger") as mock_logger:
+        service.run_once(now=datetime(2026, 12, 18, 10, 0, 0))
+        service.run_once(now=datetime(2026, 12, 18, 10, 1, 0))
+
+    mock_logger.warning.assert_called_once_with(
+        "model_db_plates_mismatch",
+        missing_in_model=["AF894FM"],
+        extra_in_model=["AF894FH"],
+    )

@@ -84,45 +84,80 @@ Copiá [.env.example](.env.example) a `.env` y configurá `RTSP_URL` y `SQL_CONN
 
 ## Entrenamiento del modelo
 
-El dataset debe ser una carpeta plana con imágenes `.jpg`/`.jpeg`/`.png` etiquetadas en el nombre del archivo (mismo formato que genera `LOG_LEVEL=DEBUG`):
+El dataset debe ser una carpeta plana (por ejemplo `out/`) con imágenes `.jpg`/`.jpeg`/`.png` etiquetadas en el nombre del archivo (mismo formato que genera `LOG_LEVEL=DEBUG`):
 
 - `YYYYMMDDHHMMSS-<PATENTE>.jpg` → ejemplo: `20261217094115-AF894FG.jpg`
 - `YYYYMMDDHHMMSS.jpg` → sin patente reconocible (clase `NONE`)
 
+> [!tip]
+> Se recomienda utilizar el recorte de la mitad superior, ya que en la cámara del canopi la patente siempre aparece en la mitad superior (tanto de cerca como de lejos), mientras que la mitad inferior muestra solo las franjas del paragolpes y el piso. Usar `--roi 0.0,0.0,1.0,0.5 --width 1280 --height 360` conserva la proporción exacta (32:9), elimina el fondo irrelevante y acelera tanto el entrenamiento como la inferencia en CPU. El ROI queda guardado en `plate_classifier.json` y producción lo aplica automáticamente.
+
 ### Opción A: En Google Colab GPU desde la terminal (`google-colab-cli`)
 
-En NixOS/WSL con `nix-shell`, el comando `colab` ya viene incluido en [shell.nix](shell.nix) (en otros entornos instalalo con `uv tool install google-colab-cli`).
+Instalá el CLI de Google Colab con `uv`:
 
 ```bash
-# 1. Autenticar (una sola vez) y crear una sesión con GPU T4
-colab auth
-colab new -s trucktime --gpu T4
-
-# 2. Subir el dataset comprimido (o montar Drive con: colab drivemount -s trucktime)
-colab upload -s trucktime dataset.zip /content/dataset.zip
-
-# 3. Abrir consola remota para instalar y entrenar
-colab console -s trucktime
+uv tool install google-colab-cli
 ```
 
-Dentro de la sesión remota de Colab:
+#### 1. Preparar la sesión y subir `dataset.zip` a Google Drive
+
+1. Comprimí las imágenes de entrenamiento en un archivo `dataset.zip` y subilo a Google Drive.
+2. En Google Drive, hacé clic derecho sobre `dataset.zip` → **Compartir** → **Cualquier persona con el enlace** y copiá el `<FILE_ID>` de la URL (`https://drive.google.com/file/d/<FILE_ID>/view`).
+3. Desde tu terminal, autenticá Colab y creá una instancia con GPU T4:
 
 ```bash
-git clone <URL_DEL_REPO> /content/trucktime
-cd /content/trucktime
+colab auth
+colab new -s trucktime --gpu T4
+```
+
+#### 2. Entrenar dentro de la sesión remota (`colab ssh`)
+
+Conectate a la instancia remota:
+
+```bash
+colab ssh -s trucktime
+```
+
+Descargar y descomprimir dataset.zip desde Google Drive en disco local rápido (/content/):
+
+```bash
+pip install -q gdown
+gdown --id <FILE_ID> -O /content/dataset.zip
+mkdir -p /content/dataset
 unzip -q /content/dataset.zip -d /content/dataset
-pip install -q -e ".[train]"
+```
+
+Clonar el repo e instalar dependencias (Colab ya trae PyTorch + CUDA preinstalados, así que solo se instalan las dependencias livianas faltantes):
+
+```bash
+git clone -b dev https://github.com/martinstanicio/trucktime.git /content/trucktime
+cd /content/trucktime
+pip install -q onnx onnxruntime structlog pydantic-settings
+```
+
+Entrenar (recortando la mitad inferior de la imagen) y exportar ONNX + JSON:
+
+```bash
 python -m src.train \
   --data-dir /content/dataset \
-  --width 1280 --height 720 \
+  --roi 0.0,0.0,1.0,0.5 \
+  --width 1280 --height 360 \
+  --batch-size 16 \
   --output-dir /content/models
 ```
 
-*(Opcional: pasá `--roi x1,y1,x2,y2` normalizado entre `0` y `1` para recortar la franja de la patente sobre el 4K nativo antes de redimensionar, o `--plates AF894FG,AF894FH,...` para excluir patentes dadas de baja.)*
+*(Una vez descargado `dataset.zip` en Colab, ya podés volver el archivo en Google Drive a **Restringido**.)*
 
-Al finalizar, descargá el paquete entrenado y apagá la instancia:
+> [!note]
+> Pasá `--plates AF894FG,AF894FH,...` para excluir del entrenamiento patentes dadas de baja sin borrar sus fotos, o `--batch-size 8 --grad-accum-steps 2` si usás resoluciones más altas con poca VRAM.
+
+Al terminar, salí de la sesión con `exit`.
+
+#### 3. Descargar el modelo a tu PC y apagar Colab
 
 ```bash
+mkdir -p models
 colab download -s trucktime /content/models/plate_classifier.onnx ./models/plate_classifier.onnx
 colab download -s trucktime /content/models/plate_classifier.json ./models/plate_classifier.json
 colab stop -s trucktime
@@ -132,10 +167,14 @@ colab stop -s trucktime
 
 ```bash
 uv sync --extra train
-python -m src.train --data-dir ./dataset --width 640 --height 360 --output-dir ./models
+python -m src.train \
+  --data-dir ./out \
+  --roi 0.0,0.0,1.0,0.5 \
+  --width 960 --height 270 \
+  --output-dir ./models
 ```
 
-Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sumá o quitá las imágenes correspondientes en el dataset, reentrená y copiá los nuevos `plate_classifier.onnx` y `plate_classifier.json` al servidor de producción.
+Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sumá o quitá las imágenes correspondientes en el dataset, reentrená y copiá los nuevos `plate_classifier.onnx` y `plate_classifier.json` a `models/` en el servidor de producción.
 
 ---
 

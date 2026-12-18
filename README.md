@@ -38,10 +38,9 @@ python -m uv sync --no-dev
 winget install Microsoft.msodbcsql.18
 ```
 
-### 3. Inicializar o migrar la base de datos en SQL Server
+### 3. Inicializar la base de datos en SQL Server
 
-- **Instalación nueva:** ejecutá [sql/001_init.sql](sql/001_init.sql) en SSMS o `sqlcmd`.
-- **Base existente:** ejecutá [sql/002_patentes.sql](sql/002_patentes.sql) para crear `dbo.patentes` sin tocar datos previos.
+Ejecutá [sql/init.sql](sql/init.sql) en SSMS o `sqlcmd`.
 
 Luego cargá las patentes válidas de la flota en `dbo.patentes`:
 

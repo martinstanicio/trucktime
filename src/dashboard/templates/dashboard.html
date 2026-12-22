@@ -112,6 +112,12 @@
       </div>
 
       <div class="panel-card table-panel">
+        <div class="panel-header-row">
+          <div class="panel-title">Estadías</div>
+          <button id="open-manual-dispatch" type="button" class="btn-secondary">
+            Registrar despacho manualmente
+          </button>
+        </div>
         <div class="table-scroll">
           <table class="stays-table">
             <thead>
@@ -128,6 +134,38 @@
       </div>
     </section>
   </main>
+
+  <dialog id="manual-dispatch-dialog" class="modal-dialog">
+    <form id="manual-dispatch-form" method="dialog" class="modal-form">
+      <div class="modal-header">
+        <h2 class="modal-title">Registrar despacho manualmente</h2>
+        <button id="close-manual-dispatch" type="button" class="icon-btn" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div id="manual-dispatch-error" class="alert-banner alert-error hidden"></div>
+
+      <div>
+        <label class="field-label" for="manual-plate">Patente</label>
+        <input id="manual-plate" name="patente" class="text-input manual-plate-input" type="text" maxlength="7" placeholder="AF894FG / KLM482" required autocomplete="off">
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="manual-arrival">Hora de llegada</label>
+          <input id="manual-arrival" name="hora_llegada" class="text-input" type="datetime-local" required>
+        </div>
+        <div>
+          <label class="field-label" for="manual-exit">Hora de salida</label>
+          <input id="manual-exit" name="hora_salida" class="text-input" type="datetime-local" required>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="cancel-manual-dispatch" type="button" class="btn-secondary">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar despacho</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     window.TRUCKTIME_POLL_SECONDS = {{ poll_seconds }};

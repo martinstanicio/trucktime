@@ -173,3 +173,25 @@ def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
 def test_rejects_invalid_table_name():
     with pytest.raises(ValueError):
         DashboardRepository("Driver=ODBC;", config_table="config; DROP TABLE x")
+
+
+def test_insert_manual_dispatch_validates_and_sets_confirmed(monkeypatch):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (42,)
+    connect = _mock_connect(monkeypatch, cursor)
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+
+    t_in = datetime(2026, 12, 22, 10, 0, 0)
+    t_out = datetime(2026, 12, 22, 10, 35, 0)
+
+    with pytest.raises(ValueError):
+        repo.insert_manual_dispatch("INVALID!", t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.insert_manual_dispatch("AB123CD", t_out, t_in)
+    connect.assert_not_called()
+
+    new_id = repo.insert_manual_dispatch(" ab123cd ", t_in, t_out)
+    assert new_id == 42
+    sql, params = cursor.execute.call_args[0]
+    assert "VALUES (?, ?, ?, 1)" in sql
+    assert params == ("AB123CD", t_in, t_out)

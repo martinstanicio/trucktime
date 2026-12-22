@@ -83,7 +83,7 @@ Copiá [.env.example](.env.example) a `.env` y configurá `RTSP_URL` y `SQL_CONN
 | `DASHBOARD_HOST` | `127.0.0.1` | Host donde escucha el dashboard Andon (`0.0.0.0` para acceso LAN) |
 | `DASHBOARD_PORT` | `11702` | Puerto HTTP del dashboard Andon |
 | `DASHBOARD_POLL_SECONDS` | `10` | Intervalo de actualización automática del tablero (segundos) |
-| `CONFIG_TABLE_NAME` | `TruckTime` | Tabla de configuración de umbrales del semáforo |
+| `CONFIG_TABLE_NAME` | `config` | Tabla de configuración de umbrales del semáforo |
 
 ---
 

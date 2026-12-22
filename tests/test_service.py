@@ -22,7 +22,7 @@ def _make_settings(**overrides: Any) -> Settings:
         "_env_file": None,
         "rtsp_url": "rtsp://cam.local/stream",
         "sql_connection_str": (
-            "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=trucktime;"
+            "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=TruckTime;"
         ),
         "scan_interval_seconds": 60,
         "confirmation_seconds": 900,

@@ -1,12 +1,12 @@
 -- TruckTime SQL Server 2023 Schema
 
-IF DB_ID(N'trucktime') IS NULL
+IF DB_ID(N'TruckTime') IS NULL
 BEGIN
-    CREATE DATABASE [trucktime];
+    CREATE DATABASE [TruckTime];
 END;
 GO
 
-USE [trucktime];
+USE [TruckTime];
 GO
 
 IF OBJECT_ID(N'dbo.despachos_camiones', N'U') IS NULL
@@ -53,19 +53,20 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'dbo.TruckTime', N'U') IS NULL
+IF OBJECT_ID(N'dbo.config', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.TruckTime (
+    CREATE TABLE dbo.config (
         id TINYINT NOT NULL PRIMARY KEY CHECK (id = 1),
         yellow_threshold_minutes INT NOT NULL CHECK (yellow_threshold_minutes > 0),
-        red_threshold_minutes INT NOT NULL CHECK (red_threshold_minutes > yellow_threshold_minutes)
+        red_threshold_minutes INT NOT NULL,
+        CONSTRAINT CK_config_red_gt_yellow CHECK (red_threshold_minutes > yellow_threshold_minutes)
     );
 END;
 GO
 
-IF NOT EXISTS (SELECT 1 FROM dbo.TruckTime WHERE id = 1)
+IF NOT EXISTS (SELECT 1 FROM dbo.config WHERE id = 1)
 BEGIN
-    INSERT INTO dbo.TruckTime (id, yellow_threshold_minutes, red_threshold_minutes)
+    INSERT INTO dbo.config (id, yellow_threshold_minutes, red_threshold_minutes)
     VALUES (1, 30, 60);
 END;
 GO

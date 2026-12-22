@@ -8,7 +8,7 @@ def test_settings_defaults(monkeypatch):
     monkeypatch.setenv("RTSP_URL", "rtsp://cam/stream")
     monkeypatch.setenv(
         "SQL_CONNECTION_STR",
-        "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=trucktime;",
+        "Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=TruckTime;",
     )
     s = Settings(_env_file=None)
     assert s.dispatch_table_name == "despachos_camiones"
@@ -29,7 +29,7 @@ def test_settings_defaults(monkeypatch):
     assert s.dashboard_host == "127.0.0.1"
     assert s.dashboard_port == 11702
     assert s.dashboard_poll_seconds == 10
-    assert s.config_table_name == "TruckTime"
+    assert s.config_table_name == "config"
 
 
 def test_settings_override_from_env(monkeypatch):

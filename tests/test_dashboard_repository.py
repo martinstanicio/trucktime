@@ -140,7 +140,7 @@ def test_save_thresholds_validates_bounds(monkeypatch):
     connect.assert_called_once()
     sql = cursor.execute.call_args[0][0]
     assert "MERGE" in sql.upper()
-    assert "TruckTime" in sql
+    assert "[config]" in sql
 
 
 def test_get_active_stay_ignores_confirmacion_column(monkeypatch):
@@ -206,4 +206,4 @@ def test_delete_plate_returns_bool(monkeypatch):
 
 def test_rejects_invalid_table_name():
     with pytest.raises(ValueError):
-        DashboardRepository("Driver=ODBC;", config_table="TruckTime; DROP TABLE x")
+        DashboardRepository("Driver=ODBC;", config_table="config; DROP TABLE x")

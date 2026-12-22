@@ -128,7 +128,7 @@ class DashboardRepository:
         connection_str: str,
         dispatch_table: str = "despachos_camiones",
         plates_table: str = "patentes",
-        config_table: str = "TruckTime",
+        config_table: str = "config",
     ) -> None:
         self._connection_str = connection_str
         self._dispatch_table = _validate_table_name(dispatch_table)
@@ -221,7 +221,7 @@ class DashboardRepository:
         return ThresholdConfig(yellow_minutes=int(row[0]), red_minutes=int(row[1]))
 
     def save_thresholds(self, yellow_minutes: int, red_minutes: int) -> None:
-        """Validate and upsert threshold row `id = 1` in `dbo.TruckTime`."""
+        """Validate and upsert threshold row `id = 1` in `dbo.config`."""
         if yellow_minutes <= 0:
             raise ValueError("El umbral amarillo debe ser mayor a 0 minutos.")
         if red_minutes <= yellow_minutes:

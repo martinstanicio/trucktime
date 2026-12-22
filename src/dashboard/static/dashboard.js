@@ -192,7 +192,7 @@
       if (!Number.isFinite(xPx)) continue;
       const item = document.createElement("div");
       item.className = "chart-plate-item";
-      item.style.left = `${xPx}px`;
+      item.style.left = `${xPx / getRootFontSize()}rem`;
       const timeEl = document.createElement("span");
       timeEl.className = "chart-plate-time";
       timeEl.textContent = pt.llegada_short;
@@ -205,8 +205,16 @@
     }
   }
 
+  function getRootFontSize() {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  }
+
+  function rem(value) {
+    return value * getRootFontSize();
+  }
+
   let hasScrolledInitial = false;
-  const MIN_POINT_SPACING_PX = 140;
+  const MIN_POINT_SPACING_REM = 8.75;
 
   const thresholdLinesPlugin = {
     id: "thresholdLines",
@@ -299,10 +307,10 @@
     if (innerEl && scrollEl) {
       const neededWidth = Math.max(
         scrollEl.clientWidth,
-        points.length * MIN_POINT_SPACING_PX + 80
+        points.length * rem(MIN_POINT_SPACING_REM) + rem(5)
       );
-      innerEl.style.width = `${neededWidth}px`;
-      innerEl.style.minWidth = `${neededWidth}px`;
+      innerEl.style.width = `${neededWidth / getRootFontSize()}rem`;
+      innerEl.style.minWidth = `${neededWidth / getRootFontSize()}rem`;
     }
 
     const yellow = payload.thresholds.yellow_minutes;

@@ -52,3 +52,20 @@ BEGIN
     );
 END;
 GO
+
+IF OBJECT_ID(N'dbo.TruckTime', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TruckTime (
+        id TINYINT NOT NULL PRIMARY KEY CHECK (id = 1),
+        yellow_threshold_minutes INT NOT NULL CHECK (yellow_threshold_minutes > 0),
+        red_threshold_minutes INT NOT NULL CHECK (red_threshold_minutes > yellow_threshold_minutes)
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.TruckTime WHERE id = 1)
+BEGIN
+    INSERT INTO dbo.TruckTime (id, yellow_threshold_minutes, red_threshold_minutes)
+    VALUES (1, 30, 60);
+END;
+GO

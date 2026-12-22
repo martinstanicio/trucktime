@@ -8,12 +8,16 @@ version = "0.1.0"
 description = "CPU-only custom neural network license plate monitoring service for Microsoft SQL Server 2023."
 requires-python = ">=3.11,<3.13"
 dependencies = [
+    "fastapi",
+    "jinja2",
     "numpy",
     "opencv-python-headless",
     "onnxruntime",
-    "pyodbc",
     "pydantic-settings",
+    "pyodbc",
+    "python-multipart",
     "structlog",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +30,7 @@ train = [
 
 [dependency-groups]
 dev = [
+    "httpx",
     "pytest",
     "pytest-mock",
     "ruff",

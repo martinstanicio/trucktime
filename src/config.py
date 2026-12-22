@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     log_retention_days: int = Field(default=14, ge=1)
     debug_images_dir: str = Field(default="out", min_length=1)
 
+    dashboard_host: str = Field(default="127.0.0.1", min_length=1)
+    dashboard_port: int = Field(default=11702, ge=1, le=65535)
+    dashboard_poll_seconds: int = Field(default=10, gt=0)
+    config_table_name: str = Field(default="TruckTime", min_length=1)
+
     @model_validator(mode="after")
     def _validate_cross_field_bounds(self) -> "Settings":
         if self.rtsp_max_retry_delay_seconds < self.rtsp_retry_delay_seconds:

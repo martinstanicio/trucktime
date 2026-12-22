@@ -26,6 +26,10 @@ def test_settings_defaults(monkeypatch):
     assert s.log_file is None
     assert s.log_retention_days == 14
     assert s.debug_images_dir == "out"
+    assert s.dashboard_host == "127.0.0.1"
+    assert s.dashboard_port == 11702
+    assert s.dashboard_poll_seconds == 10
+    assert s.config_table_name == "TruckTime"
 
 
 def test_settings_override_from_env(monkeypatch):
@@ -39,6 +43,10 @@ def test_settings_override_from_env(monkeypatch):
     monkeypatch.setenv("MODEL_CONFIDENCE_THRESHOLD", "0.82")
     monkeypatch.setenv("LOG_FILE", "logs/trucktime.log")
     monkeypatch.setenv("LOG_RETENTION_DAYS", "30")
+    monkeypatch.setenv("DASHBOARD_HOST", "0.0.0.0")
+    monkeypatch.setenv("DASHBOARD_PORT", "8080")
+    monkeypatch.setenv("DASHBOARD_POLL_SECONDS", "5")
+    monkeypatch.setenv("CONFIG_TABLE_NAME", "TruckTimeCfg")
     s = Settings(_env_file=None)
     assert s.plates_table_name == "patentes_flota"
     assert s.scan_interval_seconds == 30
@@ -48,6 +56,10 @@ def test_settings_override_from_env(monkeypatch):
     assert s.model_confidence_threshold == pytest.approx(0.82)
     assert s.log_file == "logs/trucktime.log"
     assert s.log_retention_days == 30
+    assert s.dashboard_host == "0.0.0.0"
+    assert s.dashboard_port == 8080
+    assert s.dashboard_poll_seconds == 5
+    assert s.config_table_name == "TruckTimeCfg"
 
 
 @pytest.mark.parametrize(
@@ -62,6 +74,9 @@ def test_settings_override_from_env(monkeypatch):
         ("RTSP_RETRY_DELAY_SECONDS", "0"),
         ("RTSP_MAX_RETRY_DELAY_SECONDS", "2"),
         ("LOG_RETENTION_DAYS", "0"),
+        ("DASHBOARD_PORT", "0"),
+        ("DASHBOARD_PORT", "70000"),
+        ("DASHBOARD_POLL_SECONDS", "0"),
     ],
 )
 def test_settings_validation_rejects_invalid_bounds(monkeypatch, env_var, value):

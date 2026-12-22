@@ -264,14 +264,13 @@ body {
   padding: 0.36em 0.71em;
 }
 
-/* ==================== Dashboard Viewport (16:9 zero-scroll) ==================== */
+/* ==================== Dashboard Viewport ==================== */
 .dashboard-main {
-  height: calc(100vh - 3.625rem);
+  min-height: calc(100vh - 3.625rem);
   padding: 1.125rem 1.5rem 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 1.125rem;
-  overflow: hidden;
 }
 
 .hero-card {
@@ -421,10 +420,9 @@ body {
 /* ==================== Bottom Grid ==================== */
 .dashboard-grid {
   flex: 1 1 auto;
-  min-height: 0;
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: minmax(15.625rem, 1.2fr) minmax(10rem, 1fr);
+  grid-template-rows: minmax(22rem, 1fr) auto;
   gap: 1rem;
 }
 
@@ -437,6 +435,10 @@ body {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+
+.chart-panel {
+  min-height: 22rem;
 }
 
 .panel-title {
@@ -502,9 +504,7 @@ body {
 
 /* ==================== Stays Table ==================== */
 .table-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
+  overflow-y: visible;
 }
 
 .stays-table {

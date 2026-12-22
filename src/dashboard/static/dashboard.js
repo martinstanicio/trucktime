@@ -315,8 +315,14 @@
 
     const yellow = payload.thresholds.yellow_minutes;
     const red = payload.thresholds.red_minutes;
-    const maxData = points.reduce((m, p) => Math.max(m, p.duration_minutes), 0);
-    const yMax = Math.max(red + 20, Math.ceil((maxData + 15) / 15) * 15);
+    let yMin = 0;
+    let yMax = red + 10;
+    if (points.length > 0) {
+      const minData = points.reduce((m, p) => Math.min(m, p.duration_minutes), Infinity);
+      const maxData = points.reduce((m, p) => Math.max(m, p.duration_minutes), -Infinity);
+      yMin = Math.max(0, Math.floor(minData - 10));
+      yMax = Math.ceil(maxData + 10);
+    }
 
     const statusColors = {
       green: getCssVar("--green"),
@@ -358,8 +364,8 @@
           grid: { display: false },
         },
         y: {
-          beginAtZero: true,
-          suggestedMax: yMax,
+          min: yMin,
+          max: yMax,
           ticks: {
             stepSize: 15,
             color: mutedColor,

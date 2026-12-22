@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TruckTime — Tablero Andon</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem("trucktime-theme");
+      if (saved === "dark" || saved === "light") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 17h4V5H2v12h3"/>
+        <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/>
+        <circle cx="7.5" cy="17.5" r="2.5"/>
+        <circle cx="17.5" cy="17.5" r="2.5"/>
+      </svg>
+      <span>TruckTime</span>
+    </a>
+
+    <div class="topbar-right">
+      <a
+        id="sync-warning-link"
+        href="/config"
+        class="sync-warn-dot {% if payload.model_sync.status == 'ok' %}hidden{% endif %}"
+        title="Ver advertencia de sincronización del modelo"
+      >
+        &#9888; Revisar patentes
+      </a>
+      <span id="header-clock" class="clock-label">{{ payload.server_date_label }} &middot; {{ payload.server_time_label }}</span>
+      <button id="theme-toggle" class="icon-btn" type="button" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+        <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </button>
+      <a class="icon-btn" href="/config" title="Configuración" aria-label="Configuración">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="dashboard-main">
+    <section id="hero-card" class="hero-card status-{{ payload.status }}">
+      <div class="hero-pill">
+        <span class="status-dot"></span>
+        <span id="hero-status-label">
+          {% if payload.active_stay %}EN PLANTA{% else %}SIN CAMIÓN EN PLANTA{% endif %}
+        </span>
+      </div>
+
+      <div class="hero-body">
+        <div id="hero-plate-wrap">
+          {% if payload.active_stay %}
+            <span class="plate-badge plate-lg {{ payload.active_stay.plate_style }}">{{ payload.active_stay.display_plate }}</span>
+          {% else %}
+            <span class="idle-message">ESPERANDO INGRESO</span>
+          {% endif %}
+        </div>
+
+        <div class="hero-arrival">
+          <div class="hero-meta-label">Hora de ingreso</div>
+          <div id="hero-arrival-time" class="hero-arrival-time">
+            {% if payload.active_stay %}{{ payload.active_stay.llegada_time }}{% else %}--:--:--{% endif %}
+          </div>
+        </div>
+
+        <div class="hero-timer-wrap">
+          <div class="hero-meta-label">Tiempo de espera</div>
+          <div id="hero-timer" class="hero-timer">--:--:--</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-grid">
+      <div class="panel-card">
+        <div class="panel-title">Tiempo de espera</div>
+        <div class="chart-wrap">
+          <canvas id="wait-chart"></canvas>
+        </div>
+        <div id="chart-plates-strip" class="chart-plates-strip"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="table-scroll">
+          <table class="stays-table">
+            <thead>
+              <tr>
+                <th>Patente</th>
+                <th>Llegada</th>
+                <th>Partida</th>
+                <th>Duración</th>
+              </tr>
+            </thead>
+            <tbody id="stays-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.TRUCKTIME_POLL_SECONDS = {{ poll_seconds }};
+    window.TRUCKTIME_INITIAL = {{ payload | tojson }};
+  </script>
+  <script src="/static/chart.umd.min.js"></script>
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

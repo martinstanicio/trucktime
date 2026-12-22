@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from src.config import Settings
 from src.dashboard.app import create_app, format_duration_label, format_plate_display
-from src.dashboard.repository import DashboardStay, ThresholdConfig, normalize_plate
+from src.dashboard.repository import DashboardStay, ThresholdConfig
 
 
 class FakeDashboardRepo:
@@ -45,26 +45,6 @@ class FakeDashboardRepo:
 
     def list_plates(self) -> list[str]:
         return sorted(self.plates)
-
-    def insert_manual_dispatch(
-        self,
-        patente: str,
-        hora_llegada: datetime,
-        hora_salida: datetime,
-    ) -> int:
-        normalized = normalize_plate(patente)
-        if hora_salida < hora_llegada:
-            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
-        new_id = len(self.stays) + 100
-        self.stays.append(
-            DashboardStay(
-                id=new_id,
-                patente=normalized,
-                hora_llegada=hora_llegada,
-                hora_salida=hora_salida,
-            )
-        )
-        return new_id
 
 
 def _make_settings(metadata_path: str) -> Settings:
@@ -187,8 +167,6 @@ def test_dashboard_html_renders(tmp_path):
     assert resp.status_code == 200
     assert "TruckTime" in resp.text
     assert "chart.umd.min.js" in resp.text
-    assert "Registrar despacho manualmente" in resp.text
-    assert "manual-dispatch-dialog" in resp.text
 
 
 def test_config_html_shows_mismatch_banner_and_plates(tmp_path):
@@ -238,56 +216,6 @@ def test_config_post_thresholds_valid_and_invalid(tmp_path):
     assert bad_type.status_code == 303
     assert "error" in parse_qs(urlparse(bad_type.headers["location"]).query)
     assert repo.thresholds == ThresholdConfig(20, 45)
-
-
-def test_api_manual_dispatch_valid_and_invalid(tmp_path):
-    meta = _write_metadata(tmp_path, ["AF894FG"])
-    repo = FakeDashboardRepo()
-    app = create_app(_make_settings(meta), repo=repo)
-    client = TestClient(app)
-
-    ok_resp = client.post(
-        "/api/dispatch/manual",
-        json={
-            "patente": " zz999zz ",
-            "hora_llegada": "2026-12-22T10:00",
-            "hora_salida": "2026-12-22T10:45",
-        },
-    )
-    assert ok_resp.status_code == 201
-    assert ok_resp.json()["patente"] == "ZZ999ZZ"
-    assert len(repo.stays) == 1
-
-    bad_plate = client.post(
-        "/api/dispatch/manual",
-        json={
-            "patente": "BAD-PLATE",
-            "hora_llegada": "2026-12-22T10:00",
-            "hora_salida": "2026-12-22T10:45",
-        },
-    )
-    assert bad_plate.status_code == 400
-
-    bad_order = client.post(
-        "/api/dispatch/manual",
-        json={
-            "patente": "ZZ999ZZ",
-            "hora_llegada": "2026-12-22T11:00",
-            "hora_salida": "2026-12-22T10:00",
-        },
-    )
-    assert bad_order.status_code == 400
-
-    bad_date = client.post(
-        "/api/dispatch/manual",
-        json={
-            "patente": "ZZ999ZZ",
-            "hora_llegada": "not-a-date",
-            "hora_salida": "2026-12-22T10:00",
-        },
-    )
-    assert bad_date.status_code == 400
-    assert len(repo.stays) == 1
 
 
 def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):

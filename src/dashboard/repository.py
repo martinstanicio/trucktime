@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -21,20 +20,8 @@ logger = structlog.get_logger(__name__)
 DEFAULT_YELLOW_MINUTES = 30
 DEFAULT_RED_MINUTES = 60
 
-_VALID_PLATE_RE = re.compile(r"^[A-Z0-9]{1,7}\Z")
-
 WaitStatus = Literal["idle", "green", "yellow", "red"]
 SyncState = Literal["ok", "mismatch", "unavailable"]
-
-
-def normalize_plate(raw: str) -> str:
-    """Trim, uppercase, and validate a plate (1–7 ASCII alphanumeric chars)."""
-    plate = raw.strip().upper()
-    if not _VALID_PLATE_RE.match(plate):
-        raise ValueError(
-            "La patente debe tener entre 1 y 7 caracteres alfanuméricos, sin espacios ni guiones."
-        )
-    return plate
 
 
 @dataclass(frozen=True)
@@ -243,27 +230,3 @@ class DashboardRepository:
         with self._cursor() as cursor:
             cursor.execute(sql)
             return [str(row[0]) for row in cursor.fetchall()]
-
-    def insert_manual_dispatch(
-        self,
-        patente: str,
-        hora_llegada: datetime,
-        hora_salida: datetime,
-    ) -> int:
-        """Insert a manually registered completed dispatch (`confirmacion = 1`)."""
-        normalized = normalize_plate(patente)
-        if hora_salida < hora_llegada:
-            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
-        sql = (
-            f"SET NOCOUNT ON; "
-            f"INSERT INTO [{self._dispatch_table}] "
-            f"(patente, hora_llegada, hora_salida, confirmacion) "
-            f"VALUES (?, ?, ?, 1); "
-            f"SELECT CAST(SCOPE_IDENTITY() AS BIGINT);"
-        )
-        with self._cursor(commit=True) as cursor:
-            cursor.execute(sql, (normalized, hora_llegada, hora_salida))
-            row = cursor.fetchone()
-            if row is None or row[0] is None:
-                raise RuntimeError("Failed to retrieve SCOPE_IDENTITY() for manual dispatch")
-            return int(row[0])

@@ -45,13 +45,6 @@ class DashboardRepoProtocol(Protocol):
 
     def list_plates(self) -> list[str]: ...
 
-    def insert_manual_dispatch(
-        self,
-        patente: str,
-        hora_llegada: datetime,
-        hora_salida: datetime,
-    ) -> int: ...
-
 
 def format_plate_display(plate: str) -> str:
     """Format Argentine plates for visual badges (`AF 894 FG`, `KLM 482`)."""
@@ -207,46 +200,6 @@ def create_app(
     def dashboard_api() -> JSONResponse:
         payload = build_dashboard_payload(repository, settings.model_metadata_path, now=now_fn())
         return JSONResponse(content=payload)
-
-    @app.post("/api/dispatch/manual", response_class=JSONResponse)
-    async def create_manual_dispatch(request: Request) -> JSONResponse:
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse(status_code=400, content={"error": "JSON inválido."})
-        if not isinstance(body, dict):
-            return JSONResponse(status_code=400, content={"error": "JSON inválido."})
-
-        raw_plate = str(body.get("patente", ""))
-        raw_arrival = str(body.get("hora_llegada", "")).strip()
-        raw_exit = str(body.get("hora_salida", "")).strip()
-        if not raw_arrival or not raw_exit:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "Debe indicar hora de llegada y hora de salida."},
-            )
-        try:
-            arrival = datetime.fromisoformat(raw_arrival)
-            exit_time = datetime.fromisoformat(raw_exit)
-        except ValueError:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "Formato de fecha/hora inválido."},
-            )
-        try:
-            stay_id = repository.insert_manual_dispatch(raw_plate, arrival, exit_time)
-        except ValueError as exc:
-            return JSONResponse(status_code=400, content={"error": str(exc)})
-
-        cleaned = raw_plate.strip().upper()
-        return JSONResponse(
-            status_code=201,
-            content={
-                "id": stay_id,
-                "patente": cleaned,
-                "display_plate": format_plate_display(cleaned),
-            },
-        )
 
     @app.get("/config", response_class=HTMLResponse)
     def config_page(

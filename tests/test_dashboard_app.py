@@ -10,7 +10,12 @@ from fastapi.testclient import TestClient
 
 from src.config import Settings
 from src.dashboard.app import create_app, format_duration_label, format_plate_display
-from src.dashboard.repository import DashboardStay, DuplicatePlateError, ThresholdConfig, normalize_plate
+from src.dashboard.repository import (
+    DashboardStay,
+    DuplicatePlateError,
+    ThresholdConfig,
+    normalize_plate,
+)
 
 
 class FakeDashboardRepo:
@@ -253,3 +258,36 @@ def test_config_post_add_and_delete_plate(tmp_path):
     assert del_ok.status_code == 303
     assert "ok" in parse_qs(urlparse(del_ok.headers["location"]).query)
     assert "AF894FH" not in repo.plates
+
+
+def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):
+    import threading
+    import time
+
+    import uvicorn
+
+    from src.__main__ import start_dashboard_server
+
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def _fake_run(self):
+        started.set()
+        while not self.should_exit:
+            time.sleep(0.01)
+        stopped.set()
+
+    monkeypatch.setattr(uvicorn.Server, "run", _fake_run)
+    meta = _write_metadata(tmp_path, ["AF894FG"])
+    settings = _make_settings(meta)
+
+    server, thread = start_dashboard_server(settings)
+    assert started.wait(timeout=2.0)
+    assert server.config.host == "127.0.0.1"
+    assert server.config.port == 11702
+    assert thread.daemon is True
+
+    server.should_exit = True
+    thread.join(timeout=2.0)
+    assert stopped.is_set()
+    assert not thread.is_alive()

@@ -126,7 +126,7 @@ def build_dashboard_payload(
 ) -> dict[str, Any]:
     """Assemble the full JSON snapshot consumed by `/` and `/api/dashboard`."""
     current = now if now is not None else datetime.now()
-    since = current - timedelta(hours=24)
+    since = current - timedelta(hours=8)
 
     thresholds = repo.get_thresholds()
     active_stay_row = repo.get_active_stay()

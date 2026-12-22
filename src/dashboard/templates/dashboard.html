@@ -94,15 +94,19 @@
     </section>
 
     <section class="dashboard-grid">
-      <div class="panel-card">
-        <div class="panel-title">Tiempo de espera</div>
-        <div class="chart-wrap">
-          <canvas id="wait-chart"></canvas>
+      <div class="panel-card chart-panel">
+        <div class="panel-title">Tiempo de espera <span class="panel-subtitle">&middot; Últimas 8 h</span></div>
+        <div id="chart-scroll" class="chart-scroll">
+          <div id="chart-inner" class="chart-inner">
+            <div class="chart-wrap">
+              <canvas id="wait-chart"></canvas>
+            </div>
+            <div id="chart-plates-strip" class="chart-plates-strip"></div>
+          </div>
         </div>
-        <div id="chart-plates-strip" class="chart-plates-strip"></div>
       </div>
 
-      <div class="panel-card">
+      <div class="panel-card table-panel">
         <div class="table-scroll">
           <table class="stays-table">
             <thead>

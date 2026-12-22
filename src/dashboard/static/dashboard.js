@@ -129,7 +129,7 @@
       const td = document.createElement("td");
       td.colSpan = 4;
       td.className = "empty-table";
-      td.textContent = "Sin registros en las últimas 24 horas.";
+      td.textContent = "Sin registros en las últimas 8 horas.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -181,13 +181,18 @@
     }
   }
 
-  function renderChartPlatesStrip(points) {
+  function renderChartPlatesStrip(chart, points) {
     const strip = document.getElementById("chart-plates-strip");
-    if (!strip) return;
+    if (!strip || !chart || !chart.scales || !chart.scales.x) return;
     strip.replaceChildren();
-    for (const pt of points) {
+    const xScale = chart.scales.x;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      const xPx = xScale.getPixelForValue(i);
+      if (!Number.isFinite(xPx)) continue;
       const item = document.createElement("div");
       item.className = "chart-plate-item";
+      item.style.left = `${xPx}px`;
       const timeEl = document.createElement("span");
       timeEl.className = "chart-plate-time";
       timeEl.textContent = pt.llegada_short;
@@ -200,8 +205,14 @@
     }
   }
 
+  let hasScrolledInitial = false;
+  const MIN_POINT_SPACING_PX = 112;
+
   const thresholdLinesPlugin = {
     id: "thresholdLines",
+    afterRender(chart, _args, pluginOptions) {
+      renderChartPlatesStrip(chart, pluginOptions.points || []);
+    },
     afterDatasetsDraw(chart, _args, pluginOptions) {
       const { ctx, chartArea, scales } = chart;
       if (!chartArea || !scales.y) return;
@@ -278,7 +289,21 @@
     if (!canvas || typeof Chart === "undefined") return;
 
     const points = payload.chart_points || [];
-    renderChartPlatesStrip(points);
+    const scrollEl = document.getElementById("chart-scroll");
+    const innerEl = document.getElementById("chart-inner");
+    const wasNearRight =
+      !scrollEl ||
+      !hasScrolledInitial ||
+      scrollEl.scrollWidth - scrollEl.scrollLeft - scrollEl.clientWidth < 40;
+
+    if (innerEl && scrollEl) {
+      const neededWidth = Math.max(
+        scrollEl.clientWidth,
+        points.length * MIN_POINT_SPACING_PX + 80
+      );
+      innerEl.style.width = `${neededWidth}px`;
+      innerEl.style.minWidth = `${neededWidth}px`;
+    }
 
     const yellow = payload.thresholds.yellow_minutes;
     const red = payload.thresholds.red_minutes;
@@ -317,10 +342,11 @@
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      layout: { padding: { top: 24, right: 10, bottom: 2, left: 4 } },
+      layout: { padding: { top: 24, right: 48, bottom: 2, left: 4 } },
       scales: {
         x: {
           display: false,
+          offset: true,
           grid: { display: false },
         },
         y: {
@@ -372,6 +398,7 @@
     if (waitChart) {
       waitChart.data = data;
       waitChart.options = options;
+      waitChart.resize();
       waitChart.update();
     } else {
       waitChart = new Chart(canvas.getContext("2d"), {
@@ -380,6 +407,11 @@
         options,
         plugins: [thresholdLinesPlugin],
       });
+    }
+
+    if (scrollEl && wasNearRight) {
+      scrollEl.scrollLeft = scrollEl.scrollWidth;
+      hasScrolledInitial = true;
     }
   }
 

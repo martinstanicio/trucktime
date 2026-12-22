@@ -139,8 +139,8 @@ def test_api_dashboard_active_stay_and_ordering(tmp_path):
     too_old = DashboardStay(
         id=0,
         patente="AF894FH",
-        hora_llegada=datetime(2026, 12, 20, 12, 0, 0),
-        hora_salida=datetime(2026, 12, 20, 12, 20, 0),
+        hora_llegada=datetime(2026, 12, 21, 23, 55, 0),
+        hora_salida=datetime(2026, 12, 22, 0, 15, 0),
     )
     repo = FakeDashboardRepo(active_stay=active, stays=[active, earlier, too_old])
     app = create_app(_make_settings(meta), repo=repo, now_fn=lambda: now)

@@ -221,7 +221,7 @@
     afterRender(chart, _args, pluginOptions) {
       renderChartPlatesStrip(chart, pluginOptions.points || []);
     },
-    afterDatasetsDraw(chart, _args, pluginOptions) {
+    beforeDatasetsDraw(chart, _args, pluginOptions) {
       const { ctx, chartArea, scales } = chart;
       if (!chartArea || !scales.y) return;
       const yScale = scales.y;
@@ -249,44 +249,57 @@
         ctx.textAlign = "right";
         ctx.fillText(line.label, chartArea.right - 2, y - 6);
       }
-
-      // Draw point value labels & active callout
+      ctx.restore();
+    },
+    afterDraw(chart, _args, pluginOptions) {
+      const { ctx, chartArea } = chart;
+      if (!chartArea) return;
       const meta = chart.getDatasetMeta(0);
       const pointsData = pluginOptions.points || [];
+
+      ctx.save();
+      // Draw inactive value labels first so active callout stays on top of everything.
       meta.data.forEach((elem, i) => {
         const pt = pointsData[i];
-        if (!pt) return;
+        if (!pt || pt.is_active) return;
         const mins = Math.round(pt.duration_minutes);
-        if (pt.is_active) {
-          ctx.beginPath();
-          ctx.arc(elem.x, elem.y, 16, 0, Math.PI * 2);
-          ctx.strokeStyle = pluginOptions.statusColors[pt.status] || pluginOptions.yellowColor;
-          ctx.lineWidth = 3;
-          ctx.globalAlpha = 0.55;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
+        ctx.font = "800 14px ui-monospace, monospace";
+        ctx.fillStyle = pluginOptions.textColor;
+        ctx.textAlign = "center";
+        ctx.fillText(`${mins} m`, elem.x, elem.y - 12);
+      });
 
-          const text = `${mins} m · Activo`;
-          ctx.font = "800 14px ui-monospace, monospace";
-          const tw = ctx.measureText(text).width + 18;
-          const bx = Math.min(Math.max(elem.x - tw / 2, chartArea.left), chartArea.right - tw);
-          const by = Math.max(elem.y - 44, chartArea.top);
-          ctx.fillStyle = pluginOptions.calloutBg;
-          ctx.strokeStyle = pluginOptions.statusColors[pt.status] || pluginOptions.yellowColor;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(bx, by, tw, 28, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = pluginOptions.calloutText;
-          ctx.textAlign = "center";
-          ctx.fillText(text, bx + tw / 2, by + 19);
-        } else {
-          ctx.font = "800 14px ui-monospace, monospace";
-          ctx.fillStyle = pluginOptions.textColor;
-          ctx.textAlign = "center";
-          ctx.fillText(`${mins} m`, elem.x, elem.y - 12);
-        }
+      meta.data.forEach((elem, i) => {
+        const pt = pointsData[i];
+        if (!pt || !pt.is_active) return;
+        const mins = Math.round(pt.duration_minutes);
+        const borderColor = pluginOptions.statusColors[pt.status] || pluginOptions.yellowColor;
+        const bgColor = pluginOptions.statusBgColors[pt.status] || pluginOptions.yellowBg;
+        const textColor = pluginOptions.statusTextColors[pt.status] || pluginOptions.textColor;
+
+        ctx.beginPath();
+        ctx.arc(elem.x, elem.y, 16, 0, Math.PI * 2);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.55;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        const text = `${mins} m · Activo`;
+        ctx.font = "800 14px ui-monospace, monospace";
+        const tw = ctx.measureText(text).width + 18;
+        const bx = Math.min(Math.max(elem.x - tw / 2, chartArea.left), chartArea.right - tw);
+        const by = Math.max(elem.y - 44, chartArea.top);
+        ctx.fillStyle = bgColor;
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 28, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = textColor;
+        ctx.textAlign = "center";
+        ctx.fillText(text, bx + tw / 2, by + 19);
       });
       ctx.restore();
     },
@@ -329,6 +342,18 @@
       yellow: getCssVar("--yellow"),
       red: getCssVar("--red"),
       idle: getCssVar("--idle-border"),
+    };
+    const statusBgColors = {
+      green: getCssVar("--green-bg"),
+      yellow: getCssVar("--yellow-bg"),
+      red: getCssVar("--red-bg"),
+      idle: getCssVar("--idle-bg"),
+    };
+    const statusTextColors = {
+      green: getCssVar("--green-text"),
+      yellow: getCssVar("--yellow-text"),
+      red: getCssVar("--red-text"),
+      idle: getCssVar("--idle-text"),
     };
     const textColor = getCssVar("--text");
     const mutedColor = getCssVar("--text-muted");
@@ -400,10 +425,11 @@
           red,
           yellowColor: statusColors.yellow,
           redColor: statusColors.red,
+          yellowBg: statusBgColors.yellow,
           textColor,
           statusColors,
-          calloutBg: getCssVar("--yellow-bg"),
-          calloutText: getCssVar("--yellow-text"),
+          statusBgColors,
+          statusTextColors,
           points,
         },
       },

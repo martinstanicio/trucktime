@@ -206,7 +206,7 @@
   }
 
   let hasScrolledInitial = false;
-  const MIN_POINT_SPACING_PX = 112;
+  const MIN_POINT_SPACING_PX = 140;
 
   const thresholdLinesPlugin = {
     id: "thresholdLines",
@@ -236,10 +236,10 @@
         ctx.stroke();
 
         ctx.setLineDash([]);
-        ctx.font = "600 11px ui-monospace, monospace";
+        ctx.font = "700 14px ui-monospace, monospace";
         ctx.fillStyle = line.color;
         ctx.textAlign = "right";
-        ctx.fillText(line.label, chartArea.right - 2, y - 5);
+        ctx.fillText(line.label, chartArea.right - 2, y - 6);
       }
 
       // Draw point value labels & active callout
@@ -251,33 +251,33 @@
         const mins = Math.round(pt.duration_minutes);
         if (pt.is_active) {
           ctx.beginPath();
-          ctx.arc(elem.x, elem.y, 13, 0, Math.PI * 2);
+          ctx.arc(elem.x, elem.y, 16, 0, Math.PI * 2);
           ctx.strokeStyle = pluginOptions.statusColors[pt.status] || pluginOptions.yellowColor;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 3;
           ctx.globalAlpha = 0.55;
           ctx.stroke();
           ctx.globalAlpha = 1;
 
           const text = `${mins} m · Activo`;
-          ctx.font = "700 11px ui-monospace, monospace";
-          const tw = ctx.measureText(text).width + 14;
+          ctx.font = "800 14px ui-monospace, monospace";
+          const tw = ctx.measureText(text).width + 18;
           const bx = Math.min(Math.max(elem.x - tw / 2, chartArea.left), chartArea.right - tw);
-          const by = Math.max(elem.y - 36, chartArea.top);
+          const by = Math.max(elem.y - 44, chartArea.top);
           ctx.fillStyle = pluginOptions.calloutBg;
           ctx.strokeStyle = pluginOptions.statusColors[pt.status] || pluginOptions.yellowColor;
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(bx, by, tw, 22, 4);
+          ctx.roundRect(bx, by, tw, 28, 6);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = pluginOptions.calloutText;
           ctx.textAlign = "center";
-          ctx.fillText(text, bx + tw / 2, by + 15);
+          ctx.fillText(text, bx + tw / 2, by + 19);
         } else {
-          ctx.font = "700 11px ui-monospace, monospace";
+          ctx.font = "800 14px ui-monospace, monospace";
           ctx.fillStyle = pluginOptions.textColor;
           ctx.textAlign = "center";
-          ctx.fillText(`${mins} m`, elem.x, elem.y - 10);
+          ctx.fillText(`${mins} m`, elem.x, elem.y - 12);
         }
       });
       ctx.restore();
@@ -327,13 +327,13 @@
           label: "Minutos",
           data: points.map((p) => p.duration_minutes),
           borderColor: textColor,
-          borderWidth: 2,
+          borderWidth: 3,
           tension: 0,
           fill: false,
           pointBackgroundColor: points.map((p) => statusColors[p.status] || statusColors.green),
           pointBorderColor: points.map((p) => statusColors[p.status] || statusColors.green),
-          pointRadius: points.map((p) => (p.is_active ? 6 : 4)),
-          pointHoverRadius: 7,
+          pointRadius: points.map((p) => (p.is_active ? 8 : 6)),
+          pointHoverRadius: 9,
         },
       ],
     };
@@ -355,14 +355,14 @@
           ticks: {
             stepSize: 15,
             color: mutedColor,
-            font: { family: "ui-monospace, monospace", size: 11 },
+            font: { family: "ui-monospace, monospace", size: 14, weight: "700" },
           },
           grid: { color: gridColor },
           title: {
             display: true,
-            text: "Minutos",
+            text: "Min",
             color: mutedColor,
-            font: { size: 11, weight: "600" },
+            font: { size: 14, weight: "700" },
           },
         },
       },

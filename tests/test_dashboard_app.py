@@ -10,12 +10,7 @@ from fastapi.testclient import TestClient
 
 from src.config import Settings
 from src.dashboard.app import create_app, format_duration_label, format_plate_display
-from src.dashboard.repository import (
-    DashboardStay,
-    DuplicatePlateError,
-    ThresholdConfig,
-    normalize_plate,
-)
+from src.dashboard.repository import DashboardStay, ThresholdConfig
 
 
 class FakeDashboardRepo:
@@ -50,20 +45,6 @@ class FakeDashboardRepo:
 
     def list_plates(self) -> list[str]:
         return sorted(self.plates)
-
-    def add_plate(self, plate: str) -> str:
-        normalized = normalize_plate(plate)
-        if normalized in self.plates:
-            raise DuplicatePlateError(f"La patente {normalized} ya está registrada.")
-        self.plates.append(normalized)
-        return normalized
-
-    def delete_plate(self, plate: str) -> bool:
-        normalized = normalize_plate(plate)
-        if normalized not in self.plates:
-            return False
-        self.plates.remove(normalized)
-        return True
 
 
 def _make_settings(metadata_path: str) -> Settings:
@@ -199,6 +180,8 @@ def test_config_html_shows_mismatch_banner_and_plates(tmp_path):
     assert "AF 894 FZ" in resp.text
     assert "AF 894 FK" in resp.text
     assert "no coinciden con el modelo" in resp.text
+    assert "Agregar patente" not in resp.text
+    assert "Eliminar" not in resp.text
 
 
 def test_config_post_thresholds_valid_and_invalid(tmp_path):
@@ -233,31 +216,6 @@ def test_config_post_thresholds_valid_and_invalid(tmp_path):
     assert bad_type.status_code == 303
     assert "error" in parse_qs(urlparse(bad_type.headers["location"]).query)
     assert repo.thresholds == ThresholdConfig(20, 45)
-
-
-def test_config_post_add_and_delete_plate(tmp_path):
-    meta = _write_metadata(tmp_path, ["AF894FG", "AF894FH"])
-    repo = FakeDashboardRepo(plates=["AF894FG"])
-    app = create_app(_make_settings(meta), repo=repo)
-    client = TestClient(app)
-
-    add_ok = client.post("/config/plates", data={"plate": " af894fh "}, follow_redirects=False)
-    assert add_ok.status_code == 303
-    assert "ok" in parse_qs(urlparse(add_ok.headers["location"]).query)
-    assert "AF894FH" in repo.plates
-
-    add_dup = client.post("/config/plates", data={"plate": "AF894FH"}, follow_redirects=False)
-    assert add_dup.status_code == 303
-    assert "error" in parse_qs(urlparse(add_dup.headers["location"]).query)
-
-    add_bad = client.post("/config/plates", data={"plate": "AF-894!"}, follow_redirects=False)
-    assert add_bad.status_code == 303
-    assert "error" in parse_qs(urlparse(add_bad.headers["location"]).query)
-
-    del_ok = client.post("/config/plates/AF894FH/delete", follow_redirects=False)
-    assert del_ok.status_code == 303
-    assert "ok" in parse_qs(urlparse(del_ok.headers["location"]).query)
-    assert "AF894FH" not in repo.plates
 
 
 def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):

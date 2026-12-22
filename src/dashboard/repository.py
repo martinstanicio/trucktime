@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -21,14 +20,8 @@ logger = structlog.get_logger(__name__)
 DEFAULT_YELLOW_MINUTES = 30
 DEFAULT_RED_MINUTES = 60
 
-_VALID_PLATE_RE = re.compile(r"^[A-Z0-9]{1,7}\Z")
-
 WaitStatus = Literal["idle", "green", "yellow", "red"]
 SyncState = Literal["ok", "mismatch", "unavailable"]
-
-
-class DuplicatePlateError(ValueError):
-    """Raised when attempting to insert a plate that already exists in `dbo.patentes`."""
 
 
 @dataclass(frozen=True)
@@ -57,16 +50,6 @@ class ModelSyncStatus:
     missing_in_model: list[str]
     extra_in_model: list[str]
     error: str | None = None
-
-
-def normalize_plate(raw: str) -> str:
-    """Trim, uppercase, and validate a plate (1–7 ASCII alphanumeric chars)."""
-    plate = raw.strip().upper()
-    if not _VALID_PLATE_RE.match(plate):
-        raise ValueError(
-            "La patente debe tener entre 1 y 7 caracteres alfanuméricos, sin espacios ni guiones."
-        )
-    return plate
 
 
 def compute_wait_status(
@@ -247,22 +230,3 @@ class DashboardRepository:
         with self._cursor() as cursor:
             cursor.execute(sql)
             return [str(row[0]) for row in cursor.fetchall()]
-
-    def add_plate(self, plate: str) -> str:
-        """Normalize, validate, and insert a valid plate into `dbo.patentes`."""
-        normalized = normalize_plate(plate)
-        sql = f"INSERT INTO [{self._plates_table}] (patente) VALUES (?)"
-        try:
-            with self._cursor(commit=True) as cursor:
-                cursor.execute(sql, (normalized,))
-        except pyodbc.IntegrityError as exc:
-            raise DuplicatePlateError(f"La patente {normalized} ya está registrada.") from exc
-        return normalized
-
-    def delete_plate(self, plate: str) -> bool:
-        """Delete a plate from `dbo.patentes`. Returns True if a row was deleted."""
-        normalized = normalize_plate(plate)
-        sql = f"DELETE FROM [{self._plates_table}] WHERE patente = ?"
-        with self._cursor(commit=True) as cursor:
-            cursor.execute(sql, (normalized,))
-            return int(cursor.rowcount) > 0

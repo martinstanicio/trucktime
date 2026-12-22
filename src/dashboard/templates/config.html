@@ -130,21 +130,11 @@
         <span class="config-count">{{ plates | length }} habilitadas</span>
       </div>
 
-      <form method="post" action="/config/plates">
-        <label class="field-label" for="plate">Nueva patente</label>
-        <div class="add-plate-row">
-          <input id="plate" name="plate" class="text-input plate-input" type="text" maxlength="7" placeholder="AA000AA / AAA000" required autocomplete="off">
-          <button type="submit" class="btn-primary">Agregar patente</button>
-        </div>
-        <p class="field-help">Ingresá hasta 7 caracteres alfanuméricos en mayúsculas, sin espacios ni guiones.</p>
-      </form>
-
       <table class="plates-table">
         <thead>
           <tr>
             <th>Patente</th>
             <th>Estado en modelo</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -162,19 +152,15 @@
                   <span class="sync-ok">Sincronizada</span>
                 {% endif %}
               </td>
-              <td>
-                <form method="post" action="/config/plates/{{ p }}/delete" style="display:inline;">
-                  <button type="submit" class="btn-delete">Eliminar</button>
-                </form>
-              </td>
             </tr>
           {% else %}
             <tr>
-              <td colspan="3" class="empty-table">No hay patentes configuradas.</td>
+              <td colspan="2" class="empty-table">No hay patentes configuradas.</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
+      <div class="alert-note">Solo lectura. Para agregar o quitar patentes, actualizá <code>dbo.patentes</code> y reentrená el modelo.</div>
     </section>
   </div>
 

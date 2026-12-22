@@ -788,10 +788,6 @@ body {
   outline-offset: 1px;
 }
 
-.plate-input {
-  text-transform: uppercase;
-}
-
 .form-actions-right {
   display: flex;
   justify-content: flex-end;
@@ -813,18 +809,6 @@ body {
 
 .btn-primary:hover {
   background: var(--btn-primary-hover);
-}
-
-.add-plate-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.field-help {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 .plates-table {
@@ -874,24 +858,6 @@ body {
   border: 1.5px solid var(--yellow-border);
   color: var(--yellow-text);
   background: var(--surface);
-}
-
-.btn-delete {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-delete:hover {
-  border-color: var(--red-border);
-  color: var(--red-text);
-  background: var(--red-soft);
 }
 
 @media (max-width: 1100px) {

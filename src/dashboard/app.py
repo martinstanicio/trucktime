@@ -19,7 +19,6 @@ from src.config import Settings
 from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
-    DuplicatePlateError,
     ThresholdConfig,
     check_model_plate_sync,
     compute_wait_status,
@@ -45,10 +44,6 @@ class DashboardRepoProtocol(Protocol):
     def save_thresholds(self, yellow_minutes: int, red_minutes: int) -> None: ...
 
     def list_plates(self) -> list[str]: ...
-
-    def add_plate(self, plate: str) -> str: ...
-
-    def delete_plate(self, plate: str) -> bool: ...
 
 
 def format_plate_display(plate: str) -> str:
@@ -243,25 +238,5 @@ def create_app(
         except ValueError as exc:
             return _config_redirect(error=str(exc))
         return _config_redirect(ok="Umbrales actualizados correctamente.")
-
-    @app.post("/config/plates")
-    def add_plate_route(plate: str = Form(...)) -> RedirectResponse:
-        try:
-            added = repository.add_plate(plate)
-        except DuplicatePlateError as exc:
-            return _config_redirect(error=str(exc))
-        except ValueError as exc:
-            return _config_redirect(error=str(exc))
-        return _config_redirect(ok=f"Patente {format_plate_display(added)} agregada.")
-
-    @app.post("/config/plates/{plate}/delete")
-    def delete_plate_route(plate: str) -> RedirectResponse:
-        try:
-            deleted = repository.delete_plate(plate)
-        except ValueError as exc:
-            return _config_redirect(error=str(exc))
-        if not deleted:
-            return _config_redirect(error=f"No se encontró la patente {plate}.")
-        return _config_redirect(ok=f"Patente {format_plate_display(plate)} eliminada.")
 
     return app

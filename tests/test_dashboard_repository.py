@@ -12,11 +12,9 @@ import pytest
 from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
-    DuplicatePlateError,
     ThresholdConfig,
     check_model_plate_sync,
     compute_wait_status,
-    normalize_plate,
 )
 
 
@@ -26,17 +24,6 @@ def _mock_connect(monkeypatch: pytest.MonkeyPatch, cursor: MagicMock) -> MagicMo
     connect = MagicMock(return_value=conn)
     monkeypatch.setattr(pyodbc, "connect", connect)
     return connect
-
-
-def test_normalize_plate_accepts_and_normalizes():
-    assert normalize_plate(" af894fg ") == "AF894FG"
-    assert normalize_plate("klm482") == "KLM482"
-
-
-@pytest.mark.parametrize("raw", ["", "   ", "AF894FG1", "AF-894F", "AF 894"])
-def test_normalize_plate_rejects_invalid(raw: str):
-    with pytest.raises(ValueError):
-        normalize_plate(raw)
 
 
 def test_compute_wait_status_boundaries():
@@ -181,27 +168,6 @@ def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
     assert len(stays) == 2
     assert stays[0].patente == "AF894FG"
     assert stays[1].hora_salida == t3
-
-
-def test_add_plate_raises_duplicate_on_integrity_error(monkeypatch):
-    cursor = MagicMock()
-    cursor.execute.side_effect = pyodbc.IntegrityError("23000", "Violation of PRIMARY KEY")
-    _mock_connect(monkeypatch, cursor)
-
-    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
-    with pytest.raises(DuplicatePlateError):
-        repo.add_plate("af894fg")
-
-
-def test_delete_plate_returns_bool(monkeypatch):
-    cursor = MagicMock()
-    cursor.rowcount = 1
-    _mock_connect(monkeypatch, cursor)
-    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
-    assert repo.delete_plate("af894fg") is True
-
-    cursor.rowcount = 0
-    assert repo.delete_plate("ZZ999ZZ") is False
 
 
 def test_rejects_invalid_table_name():

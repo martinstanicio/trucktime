@@ -53,9 +53,16 @@ INSERT INTO dbo.patentes (patente) VALUES
     ('AF894FM');
 ```
 
-### 4. Copiar el modelo entrenado
+### 4. Descargar el modelo entrenado
 
-Copiá los dos archivos generados por el entrenamiento (`plate_classifier.onnx` y `plate_classifier.json`) a la carpeta `models/` del servidor de producción.
+Los modelos se publican como **GitHub Releases** del repositorio, incluyen `plate_classifier.onnx` y `plate_classifier.json`.
+
+Descargá ambos archivos desde la sección de [Releases](https://github.com/martinstanicio/trucktime/releases) (ya sea desde el navegador o desde la línea de comandos) y guardalos dentro de la carpeta `models/`:
+
+```powershell
+curl -L -o models/plate_classifier.onnx https://github.com/martinstanicio/trucktime/releases/latest/download/plate_classifier.onnx
+curl -L -o models/plate_classifier.json https://github.com/martinstanicio/trucktime/releases/latest/download/plate_classifier.json
+```
 
 ### 5. Configurar `.env`
 
@@ -179,7 +186,7 @@ python -m src.train \
   --output-dir ./models
 ```
 
-Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sumá o quitá las imágenes correspondientes en el dataset, reentrená y copiá los nuevos `plate_classifier.onnx` y `plate_classifier.json` a `models/` en el servidor de producción.
+Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sumá o quitá las imágenes correspondientes en el dataset, reentrená, subí los nuevos `plate_classifier.onnx` y `plate_classifier.json` como una nueva **Release** en GitHub y descargalos en `models/` del servidor de producción.
 
 ---
 

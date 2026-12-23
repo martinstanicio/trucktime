@@ -173,3 +173,53 @@ def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
 def test_rejects_invalid_table_name():
     with pytest.raises(ValueError):
         DashboardRepository("Driver=ODBC;", config_table="config; DROP TABLE x")
+
+
+def test_list_recent_stays_uses_pagination(monkeypatch):
+    cursor = MagicMock()
+    t1 = datetime(2026, 12, 22, 11, 0, 0)
+    t2 = datetime(2026, 12, 22, 10, 0, 0)
+    cursor.fetchall.return_value = [
+        (6, "AF894FH", t1, datetime(2026, 12, 22, 11, 30, 0)),
+        (5, "AF894FG", t2, None),
+    ]
+    _mock_connect(monkeypatch, cursor)
+
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+    stays = repo.list_recent_stays(limit=20, offset=20)
+    sql, params = cursor.execute.call_args[0]
+    assert "CASE WHEN" not in sql
+    assert "ORDER BY hora_llegada DESC, ID DESC" in sql
+    assert "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" in sql
+    assert params == (20, 20)
+    assert len(stays) == 2
+    assert stays[0].id == 6
+
+    cursor.fetchone.return_value = (47,)
+    assert repo.count_stays() == 47
+
+
+def test_update_stay_times_validates_and_updates(monkeypatch):
+    cursor = MagicMock()
+    cursor.rowcount = 1
+    connect = _mock_connect(monkeypatch, cursor)
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+
+    t_in = datetime(2026, 12, 22, 10, 0, 0)
+    t_out = datetime(2026, 12, 22, 10, 45, 0)
+
+    with pytest.raises(ValueError):
+        repo.update_stay_times(5, t_out, t_in)
+    connect.assert_not_called()
+
+    assert repo.update_stay_times(5, t_in, t_out) is True
+    sql, params = cursor.execute.call_args[0]
+    assert "UPDATE [despachos_camiones]" in sql
+    assert params == (t_in, t_out, 1, 5)
+
+    assert repo.update_stay_times(5, t_in, None) is True
+    _, params_open = cursor.execute.call_args[0]
+    assert params_open == (t_in, None, 0, 5)
+
+    cursor.rowcount = 0
+    assert repo.update_stay_times(999, t_in, t_out) is False

@@ -163,6 +163,82 @@
       </table>
       <div class="alert-note">Solo lectura. Para agregar o quitar patentes, actualizá <code>dbo.patentes</code> y reentrená el modelo.</div>
     </section>
+
+    <section class="config-card">
+      <div class="config-card-header">
+        <h2 class="config-card-title">Corrección de estadías</h2>
+        <span class="config-count">{{ total_stays }} totales &middot; Página {{ page }} de {{ total_pages }}</span>
+      </div>
+      <div class="alert-note">Usar únicamente para corregir horarios tras un corte o reinicio del servidor. Dejá la hora de salida vacía si el camión sigue en planta.</div>
+
+      <div class="table-scroll">
+        <table class="plates-table stays-edit-table">
+          <thead>
+            <tr>
+              <th>Patente</th>
+              <th>Hora de llegada</th>
+              <th>Hora de salida</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for stay in recent_stays %}
+              <tr class="{% if stay.hora_salida is none %}row-missing{% endif %}">
+                <td>
+                  <span class="plate-badge plate-md {{ stay.patente | plate_style }}">{{ stay.patente | format_plate }}</span>
+                </td>
+                <td>
+                  <input
+                    form="stay-form-{{ stay.id }}"
+                    name="hora_llegada"
+                    class="text-input dt-input"
+                    type="datetime-local"
+                    step="1"
+                    required
+                    value="{{ stay.hora_llegada | dt_local }}"
+                  >
+                </td>
+                <td>
+                  <input
+                    form="stay-form-{{ stay.id }}"
+                    name="hora_salida"
+                    class="text-input dt-input"
+                    type="datetime-local"
+                    step="1"
+                    value="{{ stay.hora_salida | dt_local }}"
+                  >
+                </td>
+                <td>
+                  <form id="stay-form-{{ stay.id }}" method="post" action="/config/stays/{{ stay.id }}">
+                    <button type="submit" class="btn-primary btn-sm">Guardar</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="4" class="empty-table">No hay estadías registradas.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if total_pages > 1 %}
+        <nav class="pagination" aria-label="Paginación de estadías">
+          {% if page > 1 %}
+            <a class="btn-page" href="/config?page={{ page - 1 }}">&larr; Anterior</a>
+          {% else %}
+            <span class="btn-page disabled">&larr; Anterior</span>
+          {% endif %}
+          <span class="config-count">Página {{ page }} de {{ total_pages }}</span>
+          {% if page < total_pages %}
+            <a class="btn-page" href="/config?page={{ page + 1 }}">Siguiente &rarr;</a>
+          {% else %}
+            <span class="btn-page disabled">Siguiente &rarr;</span>
+          {% endif %}
+        </nav>
+      {% endif %}
+    </section>
   </div>
 
   <script>

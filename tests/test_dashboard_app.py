@@ -46,6 +46,35 @@ class FakeDashboardRepo:
     def list_plates(self) -> list[str]:
         return sorted(self.plates)
 
+    def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]:
+        ordered = sorted(
+            self.stays,
+            key=lambda s: (-s.hora_llegada.timestamp(), -s.id),
+        )
+        return ordered[offset : offset + limit]
+
+    def count_stays(self) -> int:
+        return len(self.stays)
+
+    def update_stay_times(
+        self,
+        stay_id: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> bool:
+        if hora_salida is not None and hora_salida < hora_llegada:
+            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
+        for idx, stay in enumerate(self.stays):
+            if stay.id == stay_id:
+                self.stays[idx] = DashboardStay(
+                    id=stay.id,
+                    patente=stay.patente,
+                    hora_llegada=hora_llegada,
+                    hora_salida=hora_salida,
+                )
+                return True
+        return False
+
 
 def _make_settings(metadata_path: str) -> Settings:
     return Settings(
@@ -216,6 +245,69 @@ def test_config_post_thresholds_valid_and_invalid(tmp_path):
     assert bad_type.status_code == 303
     assert "error" in parse_qs(urlparse(bad_type.headers["location"]).query)
     assert repo.thresholds == ThresholdConfig(20, 45)
+
+
+def test_config_post_update_stay_times(tmp_path):
+    meta = _write_metadata(tmp_path, ["AF894FG"])
+    open_stay = DashboardStay(
+        id=7,
+        patente="AF894FG",
+        hora_llegada=datetime(2026, 12, 22, 8, 0, 0),
+        hora_salida=None,
+    )
+    repo = FakeDashboardRepo(stays=[open_stay])
+    app = create_app(_make_settings(meta), repo=repo)
+    client = TestClient(app)
+
+    page = client.get("/config")
+    assert page.status_code == 200
+    assert "Corrección de estadías" in page.text
+    assert "2026-12-22T08:00:00" in page.text
+    assert "Página 1 de 1" in page.text
+
+    ok_resp = client.post(
+        "/config/stays/7",
+        data={
+            "hora_llegada": "2026-12-22T08:05:00",
+            "hora_salida": "2026-12-22T08:40:00",
+        },
+        follow_redirects=False,
+    )
+    assert ok_resp.status_code == 303
+    assert "ok" in parse_qs(urlparse(ok_resp.headers["location"]).query)
+    assert repo.stays[0].hora_llegada == datetime(2026, 12, 22, 8, 5, 0)
+    assert repo.stays[0].hora_salida == datetime(2026, 12, 22, 8, 40, 0)
+
+    # Clear exit time to leave open again
+    reopen_resp = client.post(
+        "/config/stays/7",
+        data={"hora_llegada": "2026-12-22T08:05:00", "hora_salida": ""},
+        follow_redirects=False,
+    )
+    assert reopen_resp.status_code == 303
+    assert "ok" in parse_qs(urlparse(reopen_resp.headers["location"]).query)
+    assert repo.stays[0].hora_salida is None
+
+    # Reject exit before arrival
+    bad_order = client.post(
+        "/config/stays/7",
+        data={
+            "hora_llegada": "2026-12-22T09:00:00",
+            "hora_salida": "2026-12-22T08:00:00",
+        },
+        follow_redirects=False,
+    )
+    assert bad_order.status_code == 303
+    assert "error" in parse_qs(urlparse(bad_order.headers["location"]).query)
+
+    # Reject missing stay ID
+    missing_resp = client.post(
+        "/config/stays/999",
+        data={"hora_llegada": "2026-12-22T08:00:00", "hora_salida": ""},
+        follow_redirects=False,
+    )
+    assert missing_resp.status_code == 303
+    assert "error" in parse_qs(urlparse(missing_resp.headers["location"]).query)
 
 
 def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):

@@ -45,6 +45,17 @@ class DashboardRepoProtocol(Protocol):
 
     def list_plates(self) -> list[str]: ...
 
+    def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]: ...
+
+    def count_stays(self) -> int: ...
+
+    def update_stay_times(
+        self,
+        stay_id: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> bool: ...
+
 
 def format_plate_display(plate: str) -> str:
     """Format Argentine plates for visual badges (`AF 894 FG`, `KLM 482`)."""
@@ -180,9 +191,15 @@ def create_app(
     app = FastAPI(title="TruckTime Andon", docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
+    def format_datetime_local(value: datetime | None) -> str:
+        if value is None:
+            return ""
+        return value.strftime("%Y-%m-%dT%H:%M:%S")
+
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     templates.env.filters["format_plate"] = format_plate_display
     templates.env.filters["plate_style"] = plate_style
+    templates.env.filters["dt_local"] = format_datetime_local
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> HTMLResponse:
@@ -206,9 +223,17 @@ def create_app(
         request: Request,
         ok: str | None = None,
         error: str | None = None,
+        page: int = 1,
     ) -> HTMLResponse:
+        page_size = 20
+        total_stays = repository.count_stays()
+        total_pages = max(1, (total_stays + page_size - 1) // page_size)
+        current_page = min(max(1, page), total_pages)
+        offset = (current_page - 1) * page_size
+
         plates = repository.list_plates()
         thresholds = repository.get_thresholds()
+        recent_stays = repository.list_recent_stays(limit=page_size, offset=offset)
         model_sync = check_model_plate_sync(plates, settings.model_metadata_path)
         return templates.TemplateResponse(
             request=request,
@@ -216,6 +241,10 @@ def create_app(
             context={
                 "plates": plates,
                 "thresholds": thresholds,
+                "recent_stays": recent_stays,
+                "page": current_page,
+                "total_pages": total_pages,
+                "total_stays": total_stays,
                 "model_sync": model_sync,
                 "missing_set": set(model_sync.missing_in_model),
                 "ok": ok,
@@ -238,5 +267,26 @@ def create_app(
         except ValueError as exc:
             return _config_redirect(error=str(exc))
         return _config_redirect(ok="Umbrales actualizados correctamente.")
+
+    @app.post("/config/stays/{stay_id}")
+    def update_stay_route(
+        stay_id: int,
+        hora_llegada: str = Form(...),
+        hora_salida: str = Form(default=""),
+    ) -> RedirectResponse:
+        raw_arrival = hora_llegada.strip()
+        raw_exit = hora_salida.strip()
+        try:
+            arrival = datetime.fromisoformat(raw_arrival)
+            exit_time = datetime.fromisoformat(raw_exit) if raw_exit else None
+        except ValueError:
+            return _config_redirect(error="Formato de fecha/hora inválido.")
+        try:
+            updated = repository.update_stay_times(stay_id, arrival, exit_time)
+        except ValueError as exc:
+            return _config_redirect(error=str(exc))
+        if not updated:
+            return _config_redirect(error=f"No se encontró la estadía #{stay_id}.")
+        return _config_redirect(ok=f"Estadía #{stay_id} actualizada correctamente.")
 
     return app

@@ -230,3 +230,55 @@ class DashboardRepository:
         with self._cursor() as cursor:
             cursor.execute(sql)
             return [str(row[0]) for row in cursor.fetchall()]
+
+    def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]:
+        """Return stays ordered newest first with simple SQL Server pagination."""
+        if limit <= 0:
+            raise ValueError("limit must be > 0")
+        if offset < 0:
+            raise ValueError("offset must be >= 0")
+        sql = (
+            f"SELECT ID, patente, hora_llegada, hora_salida "
+            f"FROM [{self._dispatch_table}] "
+            f"ORDER BY hora_llegada DESC, ID DESC "
+            f"OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
+        )
+        with self._cursor() as cursor:
+            cursor.execute(sql, (offset, limit))
+            rows = cursor.fetchall()
+        return [
+            DashboardStay(
+                id=int(row[0]),
+                patente=str(row[1]),
+                hora_llegada=row[2],
+                hora_salida=row[3],
+            )
+            for row in rows
+        ]
+
+    def count_stays(self) -> int:
+        """Return total number of stay rows for pagination."""
+        sql = f"SELECT COUNT(*) FROM [{self._dispatch_table}]"
+        with self._cursor() as cursor:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+        return int(row[0]) if row is not None and row[0] is not None else 0
+
+    def update_stay_times(
+        self,
+        stay_id: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> bool:
+        """Manually adjust arrival/exit timestamps for an existing stay."""
+        if hora_salida is not None and hora_salida < hora_llegada:
+            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
+        confirmed = 1 if hora_salida is not None else 0
+        sql = (
+            f"UPDATE [{self._dispatch_table}] "
+            f"SET hora_llegada = ?, hora_salida = ?, confirmacion = ? "
+            f"WHERE ID = ?"
+        )
+        with self._cursor(commit=True) as cursor:
+            cursor.execute(sql, (hora_llegada, hora_salida, confirmed, stay_id))
+            return int(cursor.rowcount) > 0

@@ -334,7 +334,7 @@ def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):
     server, thread = start_dashboard_server(settings)
     assert started.wait(timeout=2.0)
     assert server.config.host == "127.0.0.1"
-    assert server.config.port == 11702
+    assert server.config.port == 11720
     assert thread.daemon is True
 
     server.should_exit = True

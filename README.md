@@ -81,7 +81,7 @@ Copiá [.env.example](.env.example) a `.env` y configurá `RTSP_URL` y `SQL_CONN
 | `LOG_RETENTION_DAYS` | `14` | Cantidad de días de logs rotados a conservar |
 | `DEBUG_IMAGES_DIR` | `out` | Carpeta de capturas `YYYYMMDDHHMMSS[-PATENTE].jpg` en modo `DEBUG` |
 | `DASHBOARD_HOST` | `127.0.0.1` | Host donde escucha el dashboard Andon (`0.0.0.0` para acceso LAN) |
-| `DASHBOARD_PORT` | `11702` | Puerto HTTP del dashboard Andon |
+| `DASHBOARD_PORT` | `11720` | Puerto HTTP del dashboard Andon |
 | `DASHBOARD_POLL_SECONDS` | `10` | Intervalo de actualización automática del tablero (segundos) |
 | `CONFIG_TABLE_NAME` | `config` | Tabla de configuración de umbrales del semáforo |
 
@@ -216,8 +216,8 @@ python -m uv run trucktime
 
 Al iniciar, levanta simultáneamente el servicio de escaneo y el **Dashboard Andon**:
 
-- Tablero principal: `http://127.0.0.1:11702/`
-- Configuración (patentes y umbrales): `http://127.0.0.1:11702/config`
+- Tablero principal: `http://127.0.0.1:11720/`
+- Configuración (patentes y umbrales): `http://127.0.0.1:11720/config`
 
 Presioná `Ctrl+C` para detener el servicio y el dashboard de forma ordenada.
 

@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     debug_images_dir: str = Field(default="out", min_length=1)
 
     dashboard_host: str = Field(default="127.0.0.1", min_length=1)
-    dashboard_port: int = Field(default=11702, ge=1, le=65535)
+    dashboard_port: int = Field(default=11720, ge=1, le=65535)
     dashboard_poll_seconds: int = Field(default=10, gt=0)
     config_table_name: str = Field(default="config", min_length=1)
 

@@ -27,7 +27,7 @@ def test_settings_defaults(monkeypatch):
     assert s.log_retention_days == 14
     assert s.debug_images_dir == "out"
     assert s.dashboard_host == "127.0.0.1"
-    assert s.dashboard_port == 11702
+    assert s.dashboard_port == 11720
     assert s.dashboard_poll_seconds == 10
     assert s.config_table_name == "config"
 

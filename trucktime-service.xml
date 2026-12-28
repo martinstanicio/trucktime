@@ -1,0 +1,27 @@
+<service>
+  <id>TruckTime</id>
+  <name>TruckTime</name>
+  <description>Monitorea la cámara RTSP, clasifica patentes mediante ONNX, registra estadías en SQL Server y ejecuta el dashboard.</description>
+
+  <executable>%BASE%\.venv\Scripts\python.exe</executable>
+  <arguments>-m src</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+
+  <env name="PYTHONUNBUFFERED" value="1" />
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+
+  <stoptimeout>15 sec</stoptimeout>
+
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-time">
+    <pattern>yyyyMMdd</pattern>
+    <keepFiles>14</keepFiles>
+  </log>
+</service>

@@ -15,3 +15,4 @@ dist/
 models/*.json
 models/*.onnx
 models/*.zip
+trucktime-service.exe

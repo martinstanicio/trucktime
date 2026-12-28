@@ -111,34 +111,6 @@ class TruckTimeService:
                 confirmation_seconds=settings.confirmation_seconds,
             )
         )
-        self._last_plate_mismatch: tuple[tuple[str, ...], tuple[str, ...]] | None = None
-
-    def _check_model_db_sync(self, valid_plates: set[str]) -> None:
-        """Log a warning whenever trained model classes and `dbo.patentes` diverge."""
-        get_model_plates = getattr(self.recognizer, "get_model_plates", None)
-        if not callable(get_model_plates):
-            return
-        try:
-            raw_plates = get_model_plates()
-        except Exception as exc:
-            logger.warning("model_plates_check_failed", error=str(exc))
-            return
-        if not isinstance(raw_plates, (set, frozenset, list, tuple)):
-            return
-        model_plates = set(raw_plates)
-        missing_in_model = tuple(sorted(valid_plates - model_plates))
-        extra_in_model = tuple(sorted(model_plates - valid_plates))
-        mismatch = (missing_in_model, extra_in_model)
-        if not missing_in_model and not extra_in_model:
-            self._last_plate_mismatch = None
-            return
-        if mismatch != self._last_plate_mismatch:
-            self._last_plate_mismatch = mismatch
-            logger.warning(
-                "model_db_plates_mismatch",
-                missing_in_model=list(missing_in_model),
-                extra_in_model=list(extra_in_model),
-            )
 
     def run_once(self, now: datetime | None = None) -> None:
         """Execute a single capture, recognize, and state-transition scan cycle."""
@@ -151,9 +123,7 @@ class TruckTimeService:
             )
             return
 
-        valid_plates = self.repo.get_valid_plates()
-        self._check_model_db_sync(valid_plates)
-        result = self.recognizer.recognize_burst(frames, valid_plates)
+        result = self.recognizer.recognize_burst(frames)
         if self.settings.log_level.strip().upper() == "DEBUG":
             self._save_debug_image(frames, scan_time, result.plate)
         self.state_machine.process_scan(result.plate, scan_time)
@@ -226,7 +196,6 @@ def build_service(settings: Settings | None = None) -> TruckTimeService:
     repo = SqlServerRepository(
         connection_str=resolved.sql_connection_str,
         dispatch_table=resolved.dispatch_table_name,
-        plates_table=resolved.plates_table_name,
     )
     camera = RtspCameraReader(
         rtsp_url=resolved.rtsp_url,

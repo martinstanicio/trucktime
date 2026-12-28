@@ -71,34 +71,6 @@
       </div>
     {% endif %}
 
-    {% if model_sync.status == "mismatch" %}
-      <section class="alert-banner">
-        <div class="alert-title">&#9888; Las patentes configuradas no coinciden con el modelo entrenado</div>
-        {% if model_sync.missing_in_model %}
-          <div class="alert-row">
-            <span>Faltan en el modelo (no se reconocerán):</span>
-            {% for p in model_sync.missing_in_model %}
-              <span class="plate-badge plate-sm {{ p | plate_style }}">{{ p | format_plate }}</span>
-            {% endfor %}
-          </div>
-        {% endif %}
-        {% if model_sync.extra_in_model %}
-          <div class="alert-row">
-            <span>Sobran en el modelo (dadas de baja):</span>
-            {% for p in model_sync.extra_in_model %}
-              <span class="plate-badge plate-sm {{ p | plate_style }}">{{ p | format_plate }}</span>
-            {% endfor %}
-          </div>
-        {% endif %}
-        <div class="alert-note">Reentrená el modelo y actualizá <code>plate_classifier.json</code> para sincronizar.</div>
-      </section>
-    {% elif model_sync.status == "unavailable" %}
-      <section class="alert-banner">
-        <div class="alert-title">&#9888; Metadata del modelo no disponible</div>
-        <div class="alert-note">No se pudo verificar si las patentes coinciden con el modelo entrenado ({{ model_sync.error }}).</div>
-      </section>
-    {% endif %}
-
     <section class="config-card">
       <h2 class="config-card-title">Umbrales de tiempo (Semáforo)</h2>
 
@@ -135,33 +107,23 @@
         <thead>
           <tr>
             <th>Patente</th>
-            <th>Estado en modelo</th>
           </tr>
         </thead>
         <tbody>
           {% for p in plates %}
-            <tr class="{% if p in missing_set %}row-missing{% endif %}">
+            <tr>
               <td>
                 <span class="plate-badge plate-md {{ p | plate_style }}">{{ p | format_plate }}</span>
-              </td>
-              <td>
-                {% if model_sync.status == "unavailable" %}
-                  <span class="sync-missing-pill">Sin verificar</span>
-                {% elif p in missing_set %}
-                  <span class="sync-missing-pill">Falta en el modelo</span>
-                {% else %}
-                  <span class="sync-ok">Sincronizada</span>
-                {% endif %}
               </td>
             </tr>
           {% else %}
             <tr>
-              <td colspan="2" class="empty-table">No hay patentes configuradas.</td>
+              <td class="empty-table">No hay patentes disponibles en el modelo entrenado.</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
-      <div class="alert-note">Solo lectura. Para agregar o quitar patentes, actualizá <code>dbo.patentes</code> y reentrená el modelo.</div>
+      <div class="alert-note">Solo lectura. Para agregar o quitar patentes, reentrená el modelo y actualizá los archivos en <code>models/</code>.</div>
     </section>
 
     <section class="config-card">

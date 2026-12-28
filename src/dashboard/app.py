@@ -20,8 +20,8 @@ from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
     ThresholdConfig,
-    check_model_plate_sync,
     compute_wait_status,
+    load_model_plates,
 )
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
@@ -42,8 +42,6 @@ class DashboardRepoProtocol(Protocol):
     def get_thresholds(self) -> ThresholdConfig: ...
 
     def save_thresholds(self, yellow_minutes: int, red_minutes: int) -> None: ...
-
-    def list_plates(self) -> list[str]: ...
 
     def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]: ...
 
@@ -127,7 +125,6 @@ def _serialize_stay(
 
 def build_dashboard_payload(
     repo: DashboardRepoProtocol,
-    metadata_path: str | Path,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Assemble the full JSON snapshot consumed by `/` and `/api/dashboard`."""
@@ -137,8 +134,6 @@ def build_dashboard_payload(
     thresholds = repo.get_thresholds()
     active_stay_row = repo.get_active_stay()
     stays_rows = repo.get_stays_since(since)
-    plates = repo.list_plates()
-    model_sync = check_model_plate_sync(plates, metadata_path)
 
     active_stay: dict[str, Any] | None = None
     active_elapsed: int | None = None
@@ -167,7 +162,6 @@ def build_dashboard_payload(
         "active_stay": active_stay,
         "stays": serialized_stays,
         "chart_points": chart_points,
-        "model_sync": asdict(model_sync),
     }
 
 
@@ -183,7 +177,6 @@ def create_app(
         else DashboardRepository(
             connection_str=settings.sql_connection_str,
             dispatch_table=settings.dispatch_table_name,
-            plates_table=settings.plates_table_name,
             config_table=settings.config_table_name,
         )
     )
@@ -203,7 +196,7 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> HTMLResponse:
-        payload = build_dashboard_payload(repository, settings.model_metadata_path, now=now_fn())
+        payload = build_dashboard_payload(repository, now=now_fn())
         return templates.TemplateResponse(
             request=request,
             name="dashboard.html",
@@ -215,7 +208,7 @@ def create_app(
 
     @app.get("/api/dashboard", response_class=JSONResponse)
     def dashboard_api() -> JSONResponse:
-        payload = build_dashboard_payload(repository, settings.model_metadata_path, now=now_fn())
+        payload = build_dashboard_payload(repository, now=now_fn())
         return JSONResponse(content=payload)
 
     @app.get("/config", response_class=HTMLResponse)
@@ -231,10 +224,9 @@ def create_app(
         current_page = min(max(1, page), total_pages)
         offset = (current_page - 1) * page_size
 
-        plates = repository.list_plates()
+        plates = load_model_plates(settings.model_metadata_path)
         thresholds = repository.get_thresholds()
         recent_stays = repository.list_recent_stays(limit=page_size, offset=offset)
-        model_sync = check_model_plate_sync(plates, settings.model_metadata_path)
         return templates.TemplateResponse(
             request=request,
             name="config.html",
@@ -245,8 +237,6 @@ def create_app(
                 "page": current_page,
                 "total_pages": total_pages,
                 "total_stays": total_stays,
-                "model_sync": model_sync,
-                "missing_set": set(model_sync.missing_in_model),
                 "ok": ok,
                 "error": error,
             },

@@ -13,7 +13,6 @@ class Settings(BaseSettings):
     sql_connection_str: str = Field(min_length=1)
 
     dispatch_table_name: str = Field(default="despachos_camiones", min_length=1)
-    plates_table_name: str = Field(default="patentes", min_length=1)
 
     scan_interval_seconds: int = Field(default=60, gt=0)
     confirmation_seconds: int = Field(default=900, gt=0)

@@ -50,12 +50,12 @@ def _frame(value: int = 100) -> np.ndarray:
     return np.full((36, 64, 3), value, dtype=np.uint8)
 
 
-def test_recognize_burst_returns_exact_match_plate() -> None:
+def test_recognize_burst_returns_predicted_plate() -> None:
     meta = _make_metadata()
     session = FakeOnnxSession([np.array([[0.0, 10.0, 0.0, 0.0]], dtype=np.float32)])
     recognizer = PlateRecognizer(session=session, metadata=meta)
 
-    result = recognizer.recognize_burst([_frame()], {"AF894FG", "AF894FH"})
+    result = recognizer.recognize_burst([_frame()])
 
     assert result.plate == "AF894FG"
     assert result.confidence > 0.99
@@ -75,7 +75,7 @@ def test_recognize_burst_averages_softmax_across_burst() -> None:
     )
     recognizer = PlateRecognizer(session=session, metadata=meta)
 
-    result = recognizer.recognize_burst([_frame(1), _frame(2), _frame(3)], {"AF894FG", "AF894FH"})
+    result = recognizer.recognize_burst([_frame(1), _frame(2), _frame(3)])
 
     assert result.plate == "AF894FG"
     assert result.confidence > 0.75
@@ -86,7 +86,7 @@ def test_recognize_burst_returns_none_for_none_class() -> None:
     session = FakeOnnxSession([np.array([[10.0, 0.0, 0.0, 0.0]], dtype=np.float32)])
     recognizer = PlateRecognizer(session=session, metadata=meta)
 
-    result = recognizer.recognize_burst([_frame()], {"AF894FG"})
+    result = recognizer.recognize_burst([_frame()])
 
     assert result.plate is None
     assert result.confidence > 0.99
@@ -99,7 +99,7 @@ def test_recognize_burst_returns_none_below_threshold() -> None:
 
     # Uses metadata.recommended_threshold (0.75) -> rejected
     rec_default = PlateRecognizer(session=FakeOnnxSession([logits]), metadata=meta)
-    res_default = rec_default.recognize_burst([_frame()], {"AF894FG"})
+    res_default = rec_default.recognize_burst([_frame()])
     assert res_default.plate is None
     assert 0.5 < res_default.confidence < 0.75
 
@@ -109,40 +109,20 @@ def test_recognize_burst_returns_none_below_threshold() -> None:
         metadata=meta,
         confidence_threshold=0.50,
     )
-    res_override = rec_override.recognize_burst([_frame()], {"AF894FG"})
+    res_override = rec_override.recognize_burst([_frame()])
     assert res_override.plate == "AF894FG"
-
-
-def test_recognize_burst_rejects_plate_not_in_valid_plates_exact_match() -> None:
-    # Model/DB drift: predicts AF894FM with ~1.0 confidence, but only AF894FG is valid
-    meta = _make_metadata()
-    session = FakeOnnxSession([np.array([[0.0, 0.0, 0.0, 10.0]], dtype=np.float32)])
-    recognizer = PlateRecognizer(session=session, metadata=meta)
-
-    assert recognizer.recognize_burst([_frame()], {"AF894FG"}).plate is None
-    assert recognizer.recognize_burst([_frame()], set()).plate is None
-
-    # Exact match only: lowercase class does not match uppercase valid_plates
-    meta_lower = _make_metadata(classes=("NONE", "af894fg"))
-    session_lower = FakeOnnxSession([np.array([[0.0, 10.0]], dtype=np.float32)])
-    rec_lower = PlateRecognizer(session=session_lower, metadata=meta_lower)
-    assert rec_lower.recognize_burst([_frame()], {"AF894FG"}).plate is None
 
 
 def test_recognize_burst_handles_empty_burst_and_failing_frames() -> None:
     meta = _make_metadata()
     rec_empty = PlateRecognizer(session=FakeOnnxSession([]), metadata=meta)
-    assert rec_empty.recognize_burst([], {"AF894FG"}) == RecognitionResult(
-        plate=None, confidence=0.0
-    )
+    assert rec_empty.recognize_burst([]) == RecognitionResult(plate=None, confidence=0.0)
 
     rec_fail = PlateRecognizer(
         session=FakeOnnxSession([RuntimeError("onnx crash")]),
         metadata=meta,
     )
-    assert rec_fail.recognize_burst([_frame()], {"AF894FG"}) == RecognitionResult(
-        plate=None, confidence=0.0
-    )
+    assert rec_fail.recognize_burst([_frame()]) == RecognitionResult(plate=None, confidence=0.0)
 
 
 def test_recognize_burst_skips_non_finite_logits() -> None:
@@ -156,7 +136,7 @@ def test_recognize_burst_skips_non_finite_logits() -> None:
     )
     recognizer = PlateRecognizer(session=session, metadata=meta)
 
-    result = recognizer.recognize_burst([_frame(1), _frame(2), _frame(3)], {"AF894FG"})
+    result = recognizer.recognize_burst([_frame(1), _frame(2), _frame(3)])
 
     assert result.plate == "AF894FG"
     assert result.confidence > 0.99

@@ -45,14 +45,6 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'dbo.patentes', N'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.patentes (
-        patente VARCHAR(7) NOT NULL PRIMARY KEY
-    );
-END;
-GO
-
 IF OBJECT_ID(N'dbo.config', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.config (

@@ -32,14 +32,6 @@
     </div>
 
     <div class="topbar-right">
-      <a
-        id="sync-warning-link"
-        href="/config"
-        class="sync-warn-dot {% if payload.model_sync.status == 'ok' %}hidden{% endif %}"
-        title="Ver advertencia de sincronización del modelo"
-      >
-        &#9888; Revisar patentes
-      </a>
       <span id="header-clock" class="clock-label">{{ payload.server_date_label }} &middot; {{ payload.server_time_label }}</span>
       <button id="theme-toggle" class="icon-btn" type="button" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
         <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

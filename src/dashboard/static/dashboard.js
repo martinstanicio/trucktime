@@ -83,7 +83,6 @@
     const plateWrap = document.getElementById("hero-plate-wrap");
     const arrival = document.getElementById("hero-arrival-time");
     const timer = document.getElementById("hero-timer");
-    const syncWarn = document.getElementById("sync-warning-link");
     if (!card || !label || !plateWrap || !arrival || !timer) return;
 
     const status = payload.active_stay
@@ -108,14 +107,6 @@
       plateWrap.appendChild(msg);
       arrival.textContent = "--:--:--";
       timer.textContent = "--:--:--";
-    }
-
-    if (syncWarn) {
-      if (payload.model_sync && payload.model_sync.status !== "ok") {
-        syncWarn.classList.remove("hidden");
-      } else {
-        syncWarn.classList.add("hidden");
-      }
     }
   }
 

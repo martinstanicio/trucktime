@@ -1,4 +1,4 @@
-"""Unit tests for DashboardRepository, plate normalization, and model sync check."""
+"""Unit tests for DashboardRepository and model plate loading."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
     ThresholdConfig,
-    check_model_plate_sync,
     compute_wait_status,
+    load_model_plates,
 )
 
 
@@ -37,14 +37,14 @@ def test_compute_wait_status_boundaries():
     assert compute_wait_status(7200, thresholds) == "red"
 
 
-def test_check_model_plate_sync_ok(tmp_path):
+def test_load_model_plates_sorted_and_excludes_none(tmp_path):
     meta_path = tmp_path / "plate_classifier.json"
     meta_path.write_text(
         json.dumps(
             {
                 "schema_version": 1,
                 "architecture": "resnet18",
-                "classes": ["NONE", "AF894FG", "AF894FH"],
+                "classes": ["NONE", "AF894FH", "AF894FG"],
                 "none_class": "NONE",
                 "input_width": 640,
                 "input_height": 180,
@@ -52,44 +52,15 @@ def test_check_model_plate_sync_ok(tmp_path):
         ),
         encoding="utf-8",
     )
-    status = check_model_plate_sync(["AF894FG", "AF894FH"], meta_path)
-    assert status.status == "ok"
-    assert status.missing_in_model == []
-    assert status.extra_in_model == []
-    assert status.error is None
+    assert load_model_plates(meta_path) == ["AF894FG", "AF894FH"]
 
 
-def test_check_model_plate_sync_mismatch(tmp_path):
-    meta_path = tmp_path / "plate_classifier.json"
-    meta_path.write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "architecture": "resnet18",
-                "classes": ["NONE", "AF894FG", "AF894FK"],
-                "none_class": "NONE",
-                "input_width": 640,
-                "input_height": 180,
-            }
-        ),
-        encoding="utf-8",
-    )
-    status = check_model_plate_sync(["AF894FG", "AF894FZ"], meta_path)
-    assert status.status == "mismatch"
-    assert status.missing_in_model == ["AF894FZ"]
-    assert status.extra_in_model == ["AF894FK"]
-
-
-def test_check_model_plate_sync_unavailable_when_missing_or_invalid_json(tmp_path):
-    missing = check_model_plate_sync(["AF894FG"], tmp_path / "missing.json")
-    assert missing.status == "unavailable"
-    assert missing.error
+def test_load_model_plates_returns_empty_when_missing_or_invalid_json(tmp_path):
+    assert load_model_plates(tmp_path / "missing.json") == []
 
     corrupt_path = tmp_path / "corrupt.json"
     corrupt_path.write_text("{not valid json", encoding="utf-8")
-    corrupt = check_model_plate_sync(["AF894FG"], corrupt_path)
-    assert corrupt.status == "unavailable"
-    assert corrupt.error
+    assert load_model_plates(corrupt_path) == []
 
 
 def test_get_thresholds_falls_back_when_empty(monkeypatch):

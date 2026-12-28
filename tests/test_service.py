@@ -53,7 +53,6 @@ def test_run_once_skips_state_machine_when_camera_returns_none() -> None:
     service.run_once(now=datetime(2026, 5, 1, 10, 0, 0))
 
     camera.capture_burst.assert_called_once_with()
-    repo.get_valid_plates.assert_not_called()
     recognizer.recognize_burst.assert_not_called()
     state_machine.process_scan.assert_not_called()
 
@@ -64,7 +63,6 @@ def test_run_once_passes_recognized_plate_to_state_machine() -> None:
     now = datetime(2026, 5, 1, 10, 5, 0)
 
     repo = MagicMock()
-    repo.get_valid_plates.return_value = {"AF894FG"}
     camera = MagicMock()
     camera.capture_burst.return_value = frames
     recognizer = MagicMock()
@@ -83,8 +81,7 @@ def test_run_once_passes_recognized_plate_to_state_machine() -> None:
     )
     service.run_once(now=now)
 
-    repo.get_valid_plates.assert_called_once_with()
-    recognizer.recognize_burst.assert_called_once_with(frames, {"AF894FG"})
+    recognizer.recognize_burst.assert_called_once_with(frames)
     state_machine.process_scan.assert_called_once_with("AF894FG", now)
 
 
@@ -94,7 +91,6 @@ def test_run_once_passes_none_when_no_plate_detected() -> None:
     now = datetime(2026, 5, 1, 10, 10, 0)
 
     repo = MagicMock()
-    repo.get_valid_plates.return_value = set()
     camera = MagicMock()
     camera.capture_burst.return_value = frames
     recognizer = MagicMock()
@@ -113,8 +109,7 @@ def test_run_once_passes_none_when_no_plate_detected() -> None:
     )
     service.run_once(now=now)
 
-    repo.get_valid_plates.assert_called_once_with()
-    recognizer.recognize_burst.assert_called_once_with(frames, set())
+    recognizer.recognize_burst.assert_called_once_with(frames)
     state_machine.process_scan.assert_called_once_with(None, now)
 
 
@@ -184,7 +179,6 @@ def test_run_forever_catches_scan_exception_and_continues_until_stopped() -> Non
 def test_build_service_wires_components_from_settings() -> None:
     settings = _make_settings(
         dispatch_table_name="custom_dispatch",
-        plates_table_name="custom_plates",
         confirmation_seconds=1200,
         frames_per_scan=5,
         frame_capture_interval_ms=250,
@@ -205,7 +199,6 @@ def test_build_service_wires_components_from_settings() -> None:
     repo_cls.assert_called_once_with(
         connection_str=settings.sql_connection_str,
         dispatch_table="custom_dispatch",
-        plates_table="custom_plates",
     )
     cam_cls.assert_called_once_with(
         rtsp_url=settings.rtsp_url,
@@ -330,7 +323,6 @@ def test_run_forever_closes_resources_on_keyboard_interrupt() -> None:
 def test_run_once_saves_debug_image_with_plate_when_debug_enabled(tmp_path) -> None:
     settings = _make_settings(log_level="DEBUG", debug_images_dir=str(tmp_path))
     repo = MagicMock()
-    repo.get_valid_plates.return_value = {"AF894FG"}
     camera = MagicMock()
     camera.capture_burst.return_value = [_make_frame(99)]
     recognizer = MagicMock()
@@ -357,7 +349,6 @@ def test_run_once_saves_debug_image_with_plate_when_debug_enabled(tmp_path) -> N
 def test_run_once_saves_debug_image_without_plate_when_none_detected(tmp_path) -> None:
     settings = _make_settings(log_level="debug", debug_images_dir=str(tmp_path))
     repo = MagicMock()
-    repo.get_valid_plates.return_value = set()
     camera = MagicMock()
     camera.capture_burst.return_value = [_make_frame(42)]
     recognizer = MagicMock()
@@ -384,7 +375,6 @@ def test_run_once_saves_debug_image_without_plate_when_none_detected(tmp_path) -
 def test_run_once_does_not_save_debug_image_when_info_level(tmp_path) -> None:
     settings = _make_settings(log_level="INFO", debug_images_dir=str(tmp_path))
     repo = MagicMock()
-    repo.get_valid_plates.return_value = {"AF894FG"}
     camera = MagicMock()
     camera.capture_burst.return_value = [_make_frame(10)]
     recognizer = MagicMock()
@@ -404,32 +394,3 @@ def test_run_once_does_not_save_debug_image_when_info_level(tmp_path) -> None:
     service.run_once(now=datetime(2026, 12, 15, 8, 13, 22))
 
     assert list(tmp_path.iterdir()) == []
-
-
-def test_run_once_warns_when_model_and_db_plates_mismatch() -> None:
-    settings = _make_settings()
-    repo = MagicMock()
-    repo.get_valid_plates.return_value = {"AF894FG", "AF894FM"}
-    camera = MagicMock()
-    camera.capture_burst.return_value = [_make_frame(1)]
-    recognizer = MagicMock()
-    recognizer.get_model_plates.return_value = {"AF894FG", "AF894FH"}
-    recognizer.recognize_burst.return_value = RecognitionResult(plate="AF894FG", confidence=0.98)
-    state_machine = MagicMock()
-
-    service = TruckTimeService(
-        settings=settings,
-        repo=repo,
-        camera=camera,
-        recognizer=recognizer,
-        state_machine=state_machine,
-    )
-    with patch("src.service.logger") as mock_logger:
-        service.run_once(now=datetime(2026, 12, 18, 10, 0, 0))
-        service.run_once(now=datetime(2026, 12, 18, 10, 1, 0))
-
-    mock_logger.warning.assert_called_once_with(
-        "model_db_plates_mismatch",
-        missing_in_model=["AF894FM"],
-        extra_in_model=["AF894FH"],
-    )

@@ -34,8 +34,6 @@ def test_invalid_table_names_rejected(mock_odbc, bad_name):
     connect, _, _ = mock_odbc
     with pytest.raises(ValueError):
         SqlServerRepository("Driver=ODBC;", dispatch_table=bad_name)
-    with pytest.raises(ValueError):
-        SqlServerRepository("Driver=ODBC;", plates_table=bad_name)
     connect.assert_not_called()
 
 
@@ -229,20 +227,6 @@ def test_confirm_all_pending_exits_returns_rowcount(mock_odbc):
     assert "confirmacion = 0" in sql
     assert "hora_salida IS NOT NULL" in sql
     conn.commit.assert_called_once()
-
-
-def test_get_valid_plates(mock_odbc):
-    _, conn, cursor = mock_odbc
-    cursor.fetchall.return_value = [("AF894FG",), ("AF894FH",)]
-    repo = SqlServerRepository("Driver=ODBC;")
-
-    plates = repo.get_valid_plates()
-    assert plates == {"AF894FG", "AF894FH"}
-    sql = cursor.execute.call_args[0][0]
-    assert "[patentes]" in sql
-    assert "SELECT patente" in sql
-    conn.commit.assert_called_once()
-    assert not hasattr(repo, "upsert_known_plate")
 
 
 def test_transaction_rolls_back_on_error(mock_odbc):

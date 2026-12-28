@@ -5,7 +5,7 @@ Servicio en Python (100% CPU en producción) para monitorear una cámara IP (RTS
 ## Características principales
 
 - **Red neuronal entrenada a medida (ONNX en CPU):** reemplaza detectores genéricos y OCR por un clasificador CNN entrenado directamente sobre imágenes de la cámara real (`plate_classifier.onnx` + `plate_classifier.json`), con soporte de resolución alta y recorte ROI opcional sobre el 4K original.
-- **Validación estricta por lista cerrada (`dbo.patentes`):** toda predicción se valida por **match exacto** contra la tabla `dbo.patentes (patente VARCHAR(7))`. Si una patente no está en esa tabla o no supera el umbral de confianza, no se registra.
+- **Validación por lista cerrada del modelo:** toda predicción se restringe a las clases de patentes incluidas en `plate_classifier.json` (más `NONE`). Si no supera el umbral de confianza, no se registra.
 - **Consenso por ráfaga:** captura una ráfaga breve de frames cada `SCAN_INTERVAL_SECONDS` (por defecto `60` s) y promedia las probabilidades *softmax* de la ráfaga.
 - **Ventana de gracia de 15 minutos:** marca `hora_salida` (`confirmacion = 0`) apenas deja de verse la patente activa; la revierte (`hora_salida = NULL`) si reaparece dentro de `CONFIRMATION_SECONDS` (por defecto `900` s) sin que haya ingresado otra patente en el medio; y confirma la salida (`confirmacion = 1`) al vencer el plazo o al ingresar otro camión.
 - **Resiliencia en producción:** detecta streams RTSP congelados, aplica *backoff* ante caídas de cámara sin generar falsas salidas y verifica/reconecta automáticamente conexiones ODBC cerradas por inactividad (`08S01`).
@@ -42,17 +42,6 @@ winget install Microsoft.msodbcsql.18
 
 Ejecutá [sql/init.sql](sql/init.sql) en SSMS o `sqlcmd`.
 
-Luego cargá las patentes válidas de la flota en `dbo.patentes`:
-
-```sql
-INSERT INTO dbo.patentes (patente) VALUES
-    ('AF894FG'),
-    ('AF894FH'),
-    ('AF894FI'),
-    ('AF894FJ'),
-    ('AF894FM');
-```
-
 ### 4. Descargar el modelo entrenado
 
 Los modelos se publican como **GitHub Releases** del repositorio, incluyen `plate_classifier.onnx` y `plate_classifier.json`.
@@ -73,7 +62,6 @@ Copiá [.env.example](.env.example) a `.env` y configurá `RTSP_URL` y `SQL_CONN
 | `RTSP_URL` | *(requerida)* | URL RTSP de la cámara |
 | `SQL_CONNECTION_STR` | *(requerida)* | Cadena de conexión ODBC a SQL Server |
 | `DISPATCH_TABLE_NAME` | `despachos_camiones` | Tabla de estadías de despacho |
-| `PLATES_TABLE_NAME` | `patentes` | Tabla de patentes válidas (match exacto) |
 | `SCAN_INTERVAL_SECONDS` | `60` | Segundos entre ciclos de escaneo |
 | `CONFIRMATION_SECONDS` | `900` | Tiempo de gracia (segundos) antes de confirmar `hora_salida` |
 | `FRAMES_PER_SCAN` | `3` | Cantidad de frames capturados por ráfaga |
@@ -186,7 +174,7 @@ python -m src.train \
   --output-dir ./models
 ```
 
-Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sumá o quitá las imágenes correspondientes en el dataset, reentrená, subí los nuevos `plate_classifier.onnx` y `plate_classifier.json` como una nueva **Release** en GitHub y descargalos en `models/` del servidor de producción.
+Al dar de alta o de baja un camión en la flota: sumá o quitá las imágenes correspondientes en el dataset, reentrená, subí los nuevos `plate_classifier.onnx` y `plate_classifier.json` como una nueva **Release** en GitHub y descargalos en `models/` del servidor de producción.
 
 ---
 
@@ -196,14 +184,10 @@ Al dar de alta o de baja un camión en la flota: actualizá `dbo.patentes`, sum�
 erDiagram
     despachos_camiones {
         BIGINT ID PK "IDENTITY(1,1)"
-        VARCHAR(7) patente "Patente validada contra dbo.patentes"
+        VARCHAR(7) patente "Patente reconocida por el modelo"
         DATETIME2(0) hora_llegada "Inicio de estadía"
         DATETIME2(0) hora_salida "NULL si sigue en planta"
         BIT confirmacion "0 = abierta/provisoria, 1 = confirmada"
-    }
-
-    patentes {
-        VARCHAR(7) patente PK "Lista cerrada de patentes válidas (match exacto)"
     }
 ```
 

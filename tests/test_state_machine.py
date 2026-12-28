@@ -99,9 +99,6 @@ class FakeRepository:
                 confirmed_count += 1
         return confirmed_count
 
-    def get_valid_plates(self) -> set[str]:
-        return set(self.valid_plates)
-
 
 def _ts(minutes: int = 0) -> datetime:
     return datetime(2026, 5, 1, 10, 0, 0, tzinfo=UTC) + timedelta(minutes=minutes)

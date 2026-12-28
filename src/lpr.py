@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,7 @@ def _softmax(logits: np.ndarray) -> np.ndarray | None:
 
 
 class PlateRecognizer:
-    """Classifies camera bursts using a custom-trained ONNX model and exact DB validation."""
+    """Classifies camera bursts using a custom-trained ONNX model."""
 
     def __init__(
         self,
@@ -64,9 +64,8 @@ class PlateRecognizer:
     def recognize_burst(
         self,
         frames: Sequence[np.ndarray],
-        valid_plates: Collection[str],
     ) -> RecognitionResult:
-        """Classify a burst via softmax averaging and exact match against `valid_plates`."""
+        """Classify a burst via softmax averaging against trained model classes."""
         if not frames:
             return _EMPTY_RESULT
 
@@ -110,14 +109,6 @@ class PlateRecognizer:
         )
 
         if best_class == metadata.none_class or best_prob < threshold:
-            return RecognitionResult(plate=None, confidence=best_prob)
-
-        if best_class not in valid_plates:
-            logger.warning(
-                "predicted_plate_not_in_valid_table",
-                plate=best_class,
-                confidence=best_prob,
-            )
             return RecognitionResult(plate=None, confidence=best_prob)
 
         return RecognitionResult(plate=best_class, confidence=best_prob)

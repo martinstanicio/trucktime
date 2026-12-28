@@ -59,6 +59,6 @@ def test_train_and_export_smoke_creates_verified_onnx_and_metadata(tmp_path: Pat
 
     recognizer = PlateRecognizer(model_path=onnx_path, metadata_path=meta_path)
     sample_frame = np.full((36, 64, 3), (20, 20, 220), dtype=np.uint8)
-    result = recognizer.recognize_burst([sample_frame], {"AF894FG", "AF894FH"})
+    result = recognizer.recognize_burst([sample_frame])
     assert result.plate in {None, "AF894FG", "AF894FH"}
     assert 0.0 <= result.confidence <= 1.0

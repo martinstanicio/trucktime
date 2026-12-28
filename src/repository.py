@@ -66,8 +66,6 @@ class DispatchRepository(Protocol):
 
     def confirm_all_pending_exits(self) -> int: ...
 
-    def get_valid_plates(self) -> set[str]: ...
-
 
 class SqlServerRepository:
     """Microsoft SQL Server 2023 repository backed by `pyodbc`."""
@@ -76,12 +74,10 @@ class SqlServerRepository:
         self,
         connection_str: str,
         dispatch_table: str = "despachos_camiones",
-        plates_table: str = "patentes",
         idle_ping_seconds: float = 10.0,
     ) -> None:
         self._connection_str = connection_str
         self._dispatch_table = _validate_table_name(dispatch_table)
-        self._plates_table = _validate_table_name(plates_table)
         self._idle_ping_seconds = idle_ping_seconds
         self._conn: pyodbc.Connection | None = None
         self._last_used_at: float | None = None
@@ -249,10 +245,3 @@ class SqlServerRepository:
         with self._transaction() as cursor:
             cursor.execute(sql)
             return int(cursor.rowcount)
-
-    def get_valid_plates(self) -> set[str]:
-        """Return all valid license plates from the exact-match plates table."""
-        sql = f"SELECT patente FROM [{self._plates_table}]"
-        with self._transaction() as cursor:
-            cursor.execute(sql)
-            return {str(row[0]) for row in cursor.fetchall()}

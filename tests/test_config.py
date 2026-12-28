@@ -12,7 +12,6 @@ def test_settings_defaults(monkeypatch):
     )
     s = Settings(_env_file=None)
     assert s.dispatch_table_name == "despachos_camiones"
-    assert s.plates_table_name == "patentes"
     assert s.scan_interval_seconds == 60
     assert s.confirmation_seconds == 900
     assert s.frames_per_scan == 3
@@ -35,7 +34,6 @@ def test_settings_defaults(monkeypatch):
 def test_settings_override_from_env(monkeypatch):
     monkeypatch.setenv("RTSP_URL", "rtsp://cam/stream")
     monkeypatch.setenv("SQL_CONNECTION_STR", "Driver=ODBC;Server=localhost;")
-    monkeypatch.setenv("PLATES_TABLE_NAME", "patentes_flota")
     monkeypatch.setenv("SCAN_INTERVAL_SECONDS", "30")
     monkeypatch.setenv("CONFIRMATION_SECONDS", "600")
     monkeypatch.setenv("MODEL_PATH", "custom/model.onnx")
@@ -48,7 +46,6 @@ def test_settings_override_from_env(monkeypatch):
     monkeypatch.setenv("DASHBOARD_POLL_SECONDS", "5")
     monkeypatch.setenv("CONFIG_TABLE_NAME", "TruckTimeCfg")
     s = Settings(_env_file=None)
-    assert s.plates_table_name == "patentes_flota"
     assert s.scan_interval_seconds == 30
     assert s.confirmation_seconds == 600
     assert s.model_path == "custom/model.onnx"

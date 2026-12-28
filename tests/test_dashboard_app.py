@@ -20,12 +20,10 @@ class FakeDashboardRepo:
         active_stay: DashboardStay | None = None,
         stays: list[DashboardStay] | None = None,
         thresholds: ThresholdConfig | None = None,
-        plates: list[str] | None = None,
     ) -> None:
         self.active_stay = active_stay
         self.stays = list(stays or [])
         self.thresholds = thresholds or ThresholdConfig(30, 60)
-        self.plates = list(plates or ["AF894FG", "AF894FH"])
 
     def get_active_stay(self) -> DashboardStay | None:
         return self.active_stay
@@ -42,9 +40,6 @@ class FakeDashboardRepo:
         if red_minutes <= yellow_minutes:
             raise ValueError("El umbral rojo debe ser mayor al umbral amarillo.")
         self.thresholds = ThresholdConfig(yellow_minutes, red_minutes)
-
-    def list_plates(self) -> list[str]:
-        return sorted(self.plates)
 
     def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]:
         ordered = sorted(
@@ -128,7 +123,7 @@ def test_api_dashboard_idle_state(tmp_path):
     assert data["stays"] == []
     assert data["chart_points"] == []
     assert data["thresholds"] == {"yellow_minutes": 30, "red_minutes": 60}
-    assert data["model_sync"]["status"] == "ok"
+    assert "model_sync" not in data
 
 
 def test_api_dashboard_active_stay_and_ordering(tmp_path):
@@ -176,16 +171,6 @@ def test_api_dashboard_active_stay_and_ordering(tmp_path):
     assert data["chart_points"][1]["is_active"] is True
 
 
-def test_api_dashboard_reports_model_unavailable(tmp_path):
-    repo = FakeDashboardRepo()
-    app = create_app(_make_settings(str(tmp_path / "does_not_exist.json")), repo=repo)
-    client = TestClient(app)
-
-    resp = client.get("/api/dashboard")
-    assert resp.status_code == 200
-    assert resp.json()["model_sync"]["status"] == "unavailable"
-
-
 def test_dashboard_html_renders(tmp_path):
     meta = _write_metadata(tmp_path, ["AF894FG", "AF894FH"])
     repo = FakeDashboardRepo()
@@ -196,19 +181,24 @@ def test_dashboard_html_renders(tmp_path):
     assert resp.status_code == 200
     assert "TruckTime" in resp.text
     assert "chart.umd.min.js" in resp.text
+    assert "Revisar patentes" not in resp.text
 
 
-def test_config_html_shows_mismatch_banner_and_plates(tmp_path):
+def test_config_html_lists_model_plates_without_sync_status(tmp_path):
     meta = _write_metadata(tmp_path, ["AF894FG", "AF894FK"])
-    repo = FakeDashboardRepo(plates=["AF894FG", "AF894FZ"])
+    repo = FakeDashboardRepo()
     app = create_app(_make_settings(meta), repo=repo)
     client = TestClient(app)
 
     resp = client.get("/config")
     assert resp.status_code == 200
-    assert "AF 894 FZ" in resp.text
+    assert "AF 894 FG" in resp.text
     assert "AF 894 FK" in resp.text
-    assert "no coinciden con el modelo" in resp.text
+    assert "Sincronizada" not in resp.text
+    assert "Sincronizado" not in resp.text
+    assert "no coinciden con el modelo" not in resp.text
+    assert "Estado en modelo" not in resp.text
+    assert "dbo.patentes" not in resp.text
     assert "Agregar patente" not in resp.text
     assert "Eliminar" not in resp.text
 

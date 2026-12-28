@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,7 +21,6 @@ DEFAULT_YELLOW_MINUTES = 30
 DEFAULT_RED_MINUTES = 60
 
 WaitStatus = Literal["idle", "green", "yellow", "red"]
-SyncState = Literal["ok", "mismatch", "unavailable"]
 
 
 @dataclass(frozen=True)
@@ -42,16 +41,6 @@ class DashboardStay:
     hora_salida: datetime | None
 
 
-@dataclass(frozen=True)
-class ModelSyncStatus:
-    """Comparison result between valid plates in DB and trained model metadata."""
-
-    status: SyncState
-    missing_in_model: list[str]
-    extra_in_model: list[str]
-    error: str | None = None
-
-
 def compute_wait_status(
     elapsed_seconds: float | None,
     thresholds: ThresholdConfig,
@@ -66,11 +55,8 @@ def compute_wait_status(
     return "green"
 
 
-def check_model_plate_sync(
-    valid_plates: Iterable[str],
-    metadata_path: str | Path,
-) -> ModelSyncStatus:
-    """Compare configured valid plates against the classes stored in model metadata."""
+def load_model_plates(metadata_path: str | Path) -> list[str]:
+    """Return sorted plate classes from the trained model metadata, excluding `none_class`."""
     try:
         metadata = load_metadata(metadata_path)
     except Exception as exc:
@@ -79,28 +65,8 @@ def check_model_plate_sync(
             path=str(metadata_path),
             error=str(exc),
         )
-        return ModelSyncStatus(
-            status="unavailable",
-            missing_in_model=[],
-            extra_in_model=[],
-            error=str(exc),
-        )
-
-    db_plates = set(valid_plates)
-    model_plates = {cls for cls in metadata.classes if cls != metadata.none_class}
-    missing_in_model = sorted(db_plates - model_plates)
-    extra_in_model = sorted(model_plates - db_plates)
-    if missing_in_model or extra_in_model:
-        return ModelSyncStatus(
-            status="mismatch",
-            missing_in_model=missing_in_model,
-            extra_in_model=extra_in_model,
-        )
-    return ModelSyncStatus(
-        status="ok",
-        missing_in_model=[],
-        extra_in_model=[],
-    )
+        return []
+    return sorted(cls for cls in metadata.classes if cls != metadata.none_class)
 
 
 class DashboardRepository:
@@ -110,12 +76,10 @@ class DashboardRepository:
         self,
         connection_str: str,
         dispatch_table: str = "despachos_camiones",
-        plates_table: str = "patentes",
         config_table: str = "config",
     ) -> None:
         self._connection_str = connection_str
         self._dispatch_table = _validate_table_name(dispatch_table)
-        self._plates_table = _validate_table_name(plates_table)
         self._config_table = _validate_table_name(config_table)
 
     @contextmanager
@@ -223,13 +187,6 @@ class DashboardRepository:
         )
         with self._cursor(commit=True) as cursor:
             cursor.execute(sql, (yellow_minutes, red_minutes))
-
-    def list_plates(self) -> list[str]:
-        """Return all valid plates sorted alphabetically."""
-        sql = f"SELECT patente FROM [{self._plates_table}] ORDER BY patente ASC"
-        with self._cursor() as cursor:
-            cursor.execute(sql)
-            return [str(row[0]) for row in cursor.fetchall()]
 
     def list_recent_stays(self, limit: int = 20, offset: int = 0) -> list[DashboardStay]:
         """Return stays ordered newest first with simple SQL Server pagination."""

@@ -104,7 +104,7 @@ def test_save_thresholds_validates_bounds(monkeypatch):
 def test_get_active_stay_ignores_confirmacion_column(monkeypatch):
     cursor = MagicMock()
     arrived = datetime(2026, 12, 22, 8, 14, 22)
-    cursor.fetchone.return_value = (7, "AF894FG", arrived, None)
+    cursor.fetchone.return_value = (7, "AF894FG", 48, arrived, None)
     _mock_connect(monkeypatch, cursor)
 
     repo = DashboardRepository("Driver=ODBC;Server=localhost;")
@@ -112,8 +112,15 @@ def test_get_active_stay_ignores_confirmacion_column(monkeypatch):
 
     sql = cursor.execute.call_args[0][0]
     assert "confirmacion" not in sql.lower()
+    assert "primer_secuencia" in sql
     assert "hora_salida IS NULL" in sql
-    assert stay == DashboardStay(id=7, patente="AF894FG", hora_llegada=arrived, hora_salida=None)
+    assert stay == DashboardStay(
+        id=7,
+        patente="AF894FG",
+        primer_secuencia=48,
+        hora_llegada=arrived,
+        hora_salida=None,
+    )
 
 
 def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
@@ -122,8 +129,8 @@ def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
     t2 = datetime(2026, 12, 22, 6, 50, 10)
     t3 = datetime(2026, 12, 22, 7, 58, 44)
     cursor.fetchall.return_value = [
-        (7, "AF894FG", t1, None),
-        (6, "AF894FM", t2, t3),
+        (7, "AF894FG", 24, t1, None),
+        (6, "AF894FM", 0, t2, t3),
     ]
     _mock_connect(monkeypatch, cursor)
 
@@ -133,12 +140,15 @@ def test_get_stays_since_ignores_confirmacion_column(monkeypatch):
 
     sql, params = cursor.execute.call_args[0]
     assert "confirmacion" not in sql.lower()
+    assert "primer_secuencia" in sql
     assert "hora_llegada >= ?" in sql
     assert "ORDER BY hora_llegada DESC" in sql
     assert params == (since,)
     assert len(stays) == 2
     assert stays[0].patente == "AF894FG"
+    assert stays[0].primer_secuencia == 24
     assert stays[1].hora_salida == t3
+    assert stays[1].primer_secuencia == 0
 
 
 def test_rejects_invalid_table_name():
@@ -151,8 +161,8 @@ def test_list_recent_stays_uses_pagination(monkeypatch):
     t1 = datetime(2026, 12, 22, 11, 0, 0)
     t2 = datetime(2026, 12, 22, 10, 0, 0)
     cursor.fetchall.return_value = [
-        (6, "AF894FH", t1, datetime(2026, 12, 22, 11, 30, 0)),
-        (5, "AF894FG", t2, None),
+        (6, "AF894FH", 997, t1, datetime(2026, 12, 22, 11, 30, 0)),
+        (5, "AF894FG", 973, t2, None),
     ]
     _mock_connect(monkeypatch, cursor)
 
@@ -160,17 +170,19 @@ def test_list_recent_stays_uses_pagination(monkeypatch):
     stays = repo.list_recent_stays(limit=20, offset=20)
     sql, params = cursor.execute.call_args[0]
     assert "CASE WHEN" not in sql
+    assert "primer_secuencia" in sql
     assert "ORDER BY hora_llegada DESC, ID DESC" in sql
     assert "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" in sql
     assert params == (20, 20)
     assert len(stays) == 2
     assert stays[0].id == 6
+    assert stays[0].primer_secuencia == 997
 
     cursor.fetchone.return_value = (47,)
     assert repo.count_stays() == 47
 
 
-def test_update_stay_times_validates_and_updates(monkeypatch):
+def test_update_stay_validates_and_updates(monkeypatch):
     cursor = MagicMock()
     cursor.rowcount = 1
     connect = _mock_connect(monkeypatch, cursor)
@@ -180,17 +192,26 @@ def test_update_stay_times_validates_and_updates(monkeypatch):
     t_out = datetime(2026, 12, 22, 10, 45, 0)
 
     with pytest.raises(ValueError):
-        repo.update_stay_times(5, t_out, t_in)
+        repo.update_stay(5, "   ", 0, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.update_stay(5, "TOOLONG8", 0, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.update_stay(5, "ZZ999ZZ", -1, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.update_stay(5, "ZZ999ZZ", 1000, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.update_stay(5, "ZZ999ZZ", 0, t_out, t_in)
     connect.assert_not_called()
 
-    assert repo.update_stay_times(5, t_in, t_out) is True
+    # Any plate (not only model plates) is accepted and normalized to uppercase
+    assert repo.update_stay(5, " zz999zz ", 997, t_in, t_out) is True
     sql, params = cursor.execute.call_args[0]
     assert "UPDATE [despachos_camiones]" in sql
-    assert params == (t_in, t_out, 1, 5)
+    assert params == ("ZZ999ZZ", 997, t_in, t_out, 1, 5)
 
-    assert repo.update_stay_times(5, t_in, None) is True
+    assert repo.update_stay(5, "AF894FG", 0, t_in, None) is True
     _, params_open = cursor.execute.call_args[0]
-    assert params_open == (t_in, None, 0, 5)
+    assert params_open == ("AF894FG", 0, t_in, None, 0, 5)
 
     cursor.rowcount = 0
-    assert repo.update_stay_times(999, t_in, t_out) is False
+    assert repo.update_stay(999, "AF894FG", 24, t_in, t_out) is False

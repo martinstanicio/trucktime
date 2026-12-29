@@ -654,7 +654,7 @@ body {
 
 /* ==================== Config Page ==================== */
 .config-shell {
-  max-width: 57.5rem;
+  max-width: 74rem;
   margin: 0 auto;
   padding: 1.75rem 1.25rem 3rem;
   display: flex;
@@ -859,6 +859,20 @@ body {
   height: 2.125rem;
   font-size: 0.8125rem;
   min-width: 12.5rem;
+}
+
+.plate-input {
+  height: 2.125rem;
+  font-size: 0.8125rem;
+  min-width: 6.75rem;
+  text-transform: uppercase;
+}
+
+.seq-input,
+.dur-input {
+  height: 2.125rem;
+  font-size: 0.8125rem;
+  min-width: 5.5rem;
 }
 
 .stays-edit-table td {

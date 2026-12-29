@@ -118,7 +118,7 @@
     if (!payload.stays || payload.stays.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 4;
+      td.colSpan = 5;
       td.className = "empty-table";
       td.textContent = "Sin registros en las últimas 8 horas.";
       tr.appendChild(td);
@@ -137,6 +137,10 @@
       plate.className = `plate-badge plate-md ${stay.plate_style}`;
       plate.textContent = stay.display_plate;
       tdPlate.appendChild(plate);
+
+      const tdSeq = document.createElement("td");
+      tdSeq.className = "mono-cell";
+      tdSeq.textContent = String(stay.primer_secuencia ?? 0);
 
       const tdArrival = document.createElement("td");
       tdArrival.className = "mono-cell";
@@ -165,6 +169,7 @@
       tdDur.appendChild(durWrap);
 
       tr.appendChild(tdPlate);
+      tr.appendChild(tdSeq);
       tr.appendChild(tdArrival);
       tr.appendChild(tdExit);
       tr.appendChild(tdDur);

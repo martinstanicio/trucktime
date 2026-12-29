@@ -33,16 +33,18 @@ class StayRecord:
     hora_llegada: datetime
     hora_salida: datetime | None
     confirmacion: bool
+    primer_secuencia: int = 0
 
 
 def _row_to_stay_record(row: Sequence[Any] | pyodbc.Row) -> StayRecord:
-    """Map a 5-column query result row to a StayRecord."""
+    """Map a 6-column query result row to a StayRecord."""
     return StayRecord(
         id=int(row[0]),
         patente=str(row[1]),
-        hora_llegada=row[2],
-        hora_salida=row[3],
-        confirmacion=bool(row[4]),
+        primer_secuencia=int(row[2]) if row[2] is not None else 0,
+        hora_llegada=row[3],
+        hora_salida=row[4],
+        confirmacion=bool(row[5]),
     )
 
 
@@ -157,7 +159,7 @@ class SqlServerRepository:
     def get_open_stay(self) -> StayRecord | None:
         """Return the latest active (unexited) stay, or None if bay is empty."""
         sql = (
-            f"SELECT TOP 1 ID, patente, hora_llegada, hora_salida, confirmacion "
+            f"SELECT TOP 1 ID, patente, primer_secuencia, hora_llegada, hora_salida, confirmacion "
             f"FROM [{self._dispatch_table}] "
             f"WHERE confirmacion = 0 AND hora_salida IS NULL "
             f"ORDER BY hora_llegada DESC, ID DESC"
@@ -172,7 +174,8 @@ class SqlServerRepository:
     ) -> StayRecord | None:
         """Return a recent unconfirmed exit for `patente` if still reversible."""
         sql = (
-            f"SELECT TOP 1 d.ID, d.patente, d.hora_llegada, d.hora_salida, d.confirmacion "
+            f"SELECT TOP 1 d.ID, d.patente, d.primer_secuencia, d.hora_llegada, "
+            f"d.hora_salida, d.confirmacion "
             f"FROM [{self._dispatch_table}] AS d "
             f"WHERE d.patente = ? "
             f"AND d.confirmacion = 0 "
@@ -191,17 +194,28 @@ class SqlServerRepository:
         return _row_to_stay_record(row) if row is not None else None
 
     def insert_arrival(self, patente: str, now: datetime) -> int:
-        """Insert a new truck arrival and return its generated ID."""
+        """Insert a new truck arrival with auto-incremented sequence (+24 mod 1000)."""
+        prev_sql = (
+            f"SELECT TOP 1 primer_secuencia "
+            f"FROM [{self._dispatch_table}] "
+            f"ORDER BY hora_llegada DESC, ID DESC"
+        )
         # SET NOCOUNT ON keeps SELECT SCOPE_IDENTITY() as the first result set.
-        sql = (
+        insert_sql = (
             f"SET NOCOUNT ON; "
             f"INSERT INTO [{self._dispatch_table}] "
-            f"(patente, hora_llegada, hora_salida, confirmacion) "
-            f"VALUES (?, ?, NULL, 0); "
+            f"(patente, primer_secuencia, hora_llegada, hora_salida, confirmacion) "
+            f"VALUES (?, ?, ?, NULL, 0); "
             f"SELECT CAST(SCOPE_IDENTITY() AS BIGINT);"
         )
         with self._transaction() as cursor:
-            cursor.execute(sql, (patente, now))
+            cursor.execute(prev_sql)
+            prev_row = cursor.fetchone()
+            if prev_row is not None and prev_row[0] is not None:
+                next_sequence = (int(prev_row[0]) + 24) % 1000
+            else:
+                next_sequence = 0
+            cursor.execute(insert_sql, (patente, next_sequence, now))
             row = cursor.fetchone()
             if row is None or row[0] is None:
                 raise RuntimeError("Failed to retrieve SCOPE_IDENTITY() for arrival")

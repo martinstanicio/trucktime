@@ -131,23 +131,53 @@
         <h2 class="config-card-title">Corrección de estadías</h2>
         <span class="config-count">{{ total_stays }} totales &middot; Página {{ page }} de {{ total_pages }}</span>
       </div>
-      <div class="alert-note">Usar únicamente para corregir horarios tras un corte o reinicio del servidor. Dejá la hora de salida vacía si el camión sigue en planta.</div>
+      <div class="alert-note">Usar únicamente para corregir datos de estadías. Dejá la hora de salida o la duración vacía si el camión sigue en planta. Podés ingresar cualquier patente (hasta 7 caracteres).</div>
+
+      <datalist id="valid-plates-list">
+        {% for p in plates %}
+          <option value="{{ p }}"></option>
+        {% endfor %}
+      </datalist>
 
       <div class="table-scroll">
         <table class="plates-table stays-edit-table">
           <thead>
             <tr>
               <th>Patente</th>
+              <th>Primer secuencia</th>
               <th>Hora de llegada</th>
               <th>Hora de salida</th>
+              <th>Duración (min)</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {% for stay in recent_stays %}
-              <tr class="{% if stay.hora_salida is none %}row-missing{% endif %}">
+              <tr data-stay-row class="{% if stay.hora_salida is none %}row-missing{% endif %}">
                 <td>
-                  <span class="plate-badge plate-md {{ stay.patente | plate_style }}">{{ stay.patente | format_plate }}</span>
+                  <input
+                    form="stay-form-{{ stay.id }}"
+                    name="patente"
+                    class="text-input plate-input"
+                    type="text"
+                    maxlength="7"
+                    list="valid-plates-list"
+                    required
+                    value="{{ stay.patente }}"
+                  >
+                </td>
+                <td>
+                  <input
+                    form="stay-form-{{ stay.id }}"
+                    name="primer_secuencia"
+                    class="text-input seq-input"
+                    type="number"
+                    min="0"
+                    max="999"
+                    step="1"
+                    required
+                    value="{{ stay.primer_secuencia }}"
+                  >
                 </td>
                 <td>
                   <input
@@ -171,6 +201,17 @@
                   >
                 </td>
                 <td>
+                  <input
+                    class="text-input dur-input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    data-duration-input
+                    value="{{ stay | duration_minutes }}"
+                    aria-label="Duración en minutos"
+                  >
+                </td>
+                <td>
                   <form id="stay-form-{{ stay.id }}" method="post" action="/config/stays/{{ stay.id }}">
                     <button type="submit" class="btn-primary btn-sm">Guardar</button>
                   </form>
@@ -178,7 +219,7 @@
               </tr>
             {% else %}
               <tr>
-                <td colspan="4" class="empty-table">No hay estadías registradas.</td>
+                <td colspan="6" class="empty-table">No hay estadías registradas.</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -217,6 +258,87 @@
         document.documentElement.setAttribute("data-theme", next);
         localStorage.setItem("trucktime-theme", next);
         updateIcons();
+      });
+
+      function pad2(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function parseLocalDateTime(value) {
+        if (!value) return null;
+        var match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (!match) return null;
+        return new Date(
+          Number(match[1]),
+          Number(match[2]) - 1,
+          Number(match[3]),
+          Number(match[4]),
+          Number(match[5]),
+          Number(match[6] || "0")
+        );
+      }
+
+      function formatLocalDateTime(date) {
+        return (
+          date.getFullYear() + "-" +
+          pad2(date.getMonth() + 1) + "-" +
+          pad2(date.getDate()) + "T" +
+          pad2(date.getHours()) + ":" +
+          pad2(date.getMinutes()) + ":" +
+          pad2(date.getSeconds())
+        );
+      }
+
+      document.querySelectorAll("tr[data-stay-row]").forEach(function (row) {
+        var plateInput = row.querySelector('input[name="patente"]');
+        var arrivalInput = row.querySelector('input[name="hora_llegada"]');
+        var exitInput = row.querySelector('input[name="hora_salida"]');
+        var durationInput = row.querySelector("input[data-duration-input]");
+
+        if (plateInput) {
+          plateInput.addEventListener("input", function () {
+            plateInput.value = plateInput.value.toUpperCase();
+          });
+        }
+
+        if (!arrivalInput || !exitInput || !durationInput) return;
+
+        function syncDurationFromExit() {
+          var exitVal = exitInput.value.trim();
+          if (!exitVal) {
+            durationInput.value = "";
+            return;
+          }
+          var arrivalDate = parseLocalDateTime(arrivalInput.value.trim());
+          var exitDate = parseLocalDateTime(exitVal);
+          if (!arrivalDate || !exitDate || exitDate < arrivalDate) {
+            durationInput.value = "";
+            return;
+          }
+          var minutes = Math.round((exitDate.getTime() - arrivalDate.getTime()) / 60000);
+          durationInput.value = String(Math.max(0, minutes));
+        }
+
+        function syncExitFromDuration() {
+          var rawDur = durationInput.value.trim();
+          if (rawDur === "") {
+            exitInput.value = "";
+            return;
+          }
+          var minutes = Number(rawDur);
+          if (!Number.isFinite(minutes) || minutes < 0) return;
+          var arrivalDate = parseLocalDateTime(arrivalInput.value.trim());
+          if (!arrivalDate) return;
+          var exitDate = new Date(arrivalDate.getTime() + Math.round(minutes) * 60000);
+          exitInput.value = formatLocalDateTime(exitDate);
+        }
+
+        arrivalInput.addEventListener("input", syncDurationFromExit);
+        arrivalInput.addEventListener("change", syncDurationFromExit);
+        exitInput.addEventListener("input", syncDurationFromExit);
+        exitInput.addEventListener("change", syncDurationFromExit);
+        durationInput.addEventListener("input", syncExitFromDuration);
+        durationInput.addEventListener("change", syncExitFromDuration);
       });
     })();
   </script>

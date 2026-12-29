@@ -14,6 +14,7 @@ BEGIN
     CREATE TABLE dbo.despachos_camiones (
         ID BIGINT IDENTITY(1,1) PRIMARY KEY,
         patente VARCHAR(7) NOT NULL,
+        primer_secuencia INT NOT NULL DEFAULT 0 CHECK (primer_secuencia BETWEEN 0 AND 999),
         hora_llegada DATETIME2(0) NOT NULL,
         hora_salida DATETIME2(0) NULL,
         confirmacion BIT NOT NULL DEFAULT 0

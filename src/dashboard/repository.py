@@ -39,6 +39,7 @@ class DashboardStay:
     patente: str
     hora_llegada: datetime
     hora_salida: datetime | None
+    primer_secuencia: int = 0
 
 
 def compute_wait_status(
@@ -106,7 +107,7 @@ class DashboardRepository:
     def get_active_stay(self) -> DashboardStay | None:
         """Return the latest stay with `hora_salida IS NULL`, ignoring `confirmacion`."""
         sql = (
-            f"SELECT TOP 1 ID, patente, hora_llegada, hora_salida "
+            f"SELECT TOP 1 ID, patente, primer_secuencia, hora_llegada, hora_salida "
             f"FROM [{self._dispatch_table}] "
             f"WHERE hora_salida IS NULL "
             f"ORDER BY hora_llegada DESC, ID DESC"
@@ -119,14 +120,15 @@ class DashboardRepository:
         return DashboardStay(
             id=int(row[0]),
             patente=str(row[1]),
-            hora_llegada=row[2],
-            hora_salida=row[3],
+            primer_secuencia=int(row[2]) if row[2] is not None else 0,
+            hora_llegada=row[3],
+            hora_salida=row[4],
         )
 
     def get_stays_since(self, since: datetime) -> list[DashboardStay]:
         """Return stays arriving at or after `since`, newest first, ignoring `confirmacion`."""
         sql = (
-            f"SELECT ID, patente, hora_llegada, hora_salida "
+            f"SELECT ID, patente, primer_secuencia, hora_llegada, hora_salida "
             f"FROM [{self._dispatch_table}] "
             f"WHERE hora_llegada >= ? "
             f"ORDER BY hora_llegada DESC, ID DESC"
@@ -138,8 +140,9 @@ class DashboardRepository:
             DashboardStay(
                 id=int(row[0]),
                 patente=str(row[1]),
-                hora_llegada=row[2],
-                hora_salida=row[3],
+                primer_secuencia=int(row[2]) if row[2] is not None else 0,
+                hora_llegada=row[3],
+                hora_salida=row[4],
             )
             for row in rows
         ]
@@ -195,7 +198,7 @@ class DashboardRepository:
         if offset < 0:
             raise ValueError("offset must be >= 0")
         sql = (
-            f"SELECT ID, patente, hora_llegada, hora_salida "
+            f"SELECT ID, patente, primer_secuencia, hora_llegada, hora_salida "
             f"FROM [{self._dispatch_table}] "
             f"ORDER BY hora_llegada DESC, ID DESC "
             f"OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
@@ -207,8 +210,9 @@ class DashboardRepository:
             DashboardStay(
                 id=int(row[0]),
                 patente=str(row[1]),
-                hora_llegada=row[2],
-                hora_salida=row[3],
+                primer_secuencia=int(row[2]) if row[2] is not None else 0,
+                hora_llegada=row[3],
+                hora_salida=row[4],
             )
             for row in rows
         ]
@@ -221,21 +225,32 @@ class DashboardRepository:
             row = cursor.fetchone()
         return int(row[0]) if row is not None and row[0] is not None else 0
 
-    def update_stay_times(
+    def update_stay(
         self,
         stay_id: int,
+        patente: str,
+        primer_secuencia: int,
         hora_llegada: datetime,
         hora_salida: datetime | None,
     ) -> bool:
-        """Manually adjust arrival/exit timestamps for an existing stay."""
+        """Manually update editable fields for an existing stay."""
+        cleaned_plate = patente.strip().upper()
+        if not cleaned_plate or len(cleaned_plate) > 7:
+            raise ValueError("La patente debe tener entre 1 y 7 caracteres.")
+        if not (0 <= primer_secuencia <= 999):
+            raise ValueError("La primer secuencia debe estar entre 0 y 999.")
         if hora_salida is not None and hora_salida < hora_llegada:
             raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
         confirmed = 1 if hora_salida is not None else 0
         sql = (
             f"UPDATE [{self._dispatch_table}] "
-            f"SET hora_llegada = ?, hora_salida = ?, confirmacion = ? "
+            f"SET patente = ?, primer_secuencia = ?, hora_llegada = ?, "
+            f"hora_salida = ?, confirmacion = ? "
             f"WHERE ID = ?"
         )
         with self._cursor(commit=True) as cursor:
-            cursor.execute(sql, (hora_llegada, hora_salida, confirmed, stay_id))
+            cursor.execute(
+                sql,
+                (cleaned_plate, primer_secuencia, hora_llegada, hora_salida, confirmed, stay_id),
+            )
             return int(cursor.rowcount) > 0

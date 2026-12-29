@@ -47,9 +47,11 @@ class DashboardRepoProtocol(Protocol):
 
     def count_stays(self) -> int: ...
 
-    def update_stay_times(
+    def update_stay(
         self,
         stay_id: int,
+        patente: str,
+        primer_secuencia: int,
         hora_llegada: datetime,
         hora_salida: datetime | None,
     ) -> bool: ...
@@ -108,6 +110,7 @@ def _serialize_stay(
     return {
         "id": stay.id,
         "patente": stay.patente,
+        "primer_secuencia": stay.primer_secuencia,
         "display_plate": format_plate_display(stay.patente),
         "plate_style": plate_style(stay.patente),
         "hora_llegada": stay.hora_llegada.isoformat(timespec="seconds"),
@@ -189,10 +192,17 @@ def create_app(
             return ""
         return value.strftime("%Y-%m-%dT%H:%M:%S")
 
+    def format_duration_minutes(stay: DashboardStay) -> str:
+        if stay.hora_salida is None:
+            return ""
+        total_seconds = max(0.0, (stay.hora_salida - stay.hora_llegada).total_seconds())
+        return str(round(total_seconds / 60.0))
+
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     templates.env.filters["format_plate"] = format_plate_display
     templates.env.filters["plate_style"] = plate_style
     templates.env.filters["dt_local"] = format_datetime_local
+    templates.env.filters["duration_minutes"] = format_duration_minutes
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> HTMLResponse:
@@ -261,9 +271,18 @@ def create_app(
     @app.post("/config/stays/{stay_id}")
     def update_stay_route(
         stay_id: int,
+        patente: str = Form(...),
+        primer_secuencia: str = Form(...),
         hora_llegada: str = Form(...),
         hora_salida: str = Form(default=""),
     ) -> RedirectResponse:
+        cleaned_plate = patente.strip().upper()
+        try:
+            seq_val = int(primer_secuencia.strip())
+        except ValueError:
+            return _config_redirect(
+                error="La primer secuencia debe ser un número entero entre 0 y 999."
+            )
         raw_arrival = hora_llegada.strip()
         raw_exit = hora_salida.strip()
         try:
@@ -272,7 +291,13 @@ def create_app(
         except ValueError:
             return _config_redirect(error="Formato de fecha/hora inválido.")
         try:
-            updated = repository.update_stay_times(stay_id, arrival, exit_time)
+            updated = repository.update_stay(
+                stay_id,
+                cleaned_plate,
+                seq_val,
+                arrival,
+                exit_time,
+            )
         except ValueError as exc:
             return _config_redirect(error=str(exc))
         if not updated:

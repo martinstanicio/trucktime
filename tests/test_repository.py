@@ -77,7 +77,7 @@ def test_connects_with_autocommit_false_and_reconnects_when_closed(mocker):
 def test_get_open_stay_returns_record_or_none(mock_odbc):
     _, conn, cursor = mock_odbc
     arrival = datetime(2026, 5, 1, 10, 0, 0, tzinfo=UTC)
-    cursor.fetchone.return_value = (7, "AA123BB", arrival, None, 0)
+    cursor.fetchone.return_value = (7, "AA123BB", 48, arrival, None, 0)
 
     repo = SqlServerRepository("Driver=ODBC;")
     stay = repo.get_open_stay()
@@ -85,12 +85,14 @@ def test_get_open_stay_returns_record_or_none(mock_odbc):
     assert stay == StayRecord(
         id=7,
         patente="AA123BB",
+        primer_secuencia=48,
         hora_llegada=arrival,
         hora_salida=None,
         confirmacion=False,
     )
     sql = cursor.execute.call_args[0][0]
     assert "despachos_camiones" in sql
+    assert "primer_secuencia" in sql
     assert "hora_salida IS NULL" in sql
     assert "confirmacion = 0" in sql
     conn.commit.assert_called_once()
@@ -105,7 +107,7 @@ def test_get_reversible_exit_query_and_result(mock_odbc):
     arrival = datetime(2026, 5, 1, 8, 0, 0)
     exit_time = datetime(2026, 5, 1, 9, 0, 0)
     now = datetime(2026, 5, 1, 9, 5, 0)
-    cursor.fetchone.return_value = (12, "ABC456", arrival, exit_time, 0)
+    cursor.fetchone.return_value = (12, "ABC456", 997, arrival, exit_time, 0)
 
     repo = SqlServerRepository("Driver=ODBC;")
     stay = repo.get_reversible_exit("ABC456", now, 900)
@@ -113,12 +115,14 @@ def test_get_reversible_exit_query_and_result(mock_odbc):
     assert stay == StayRecord(
         id=12,
         patente="ABC456",
+        primer_secuencia=997,
         hora_llegada=arrival,
         hora_salida=exit_time,
         confirmacion=False,
     )
     sql, params = cursor.execute.call_args[0]
     assert "patente = ?" in sql
+    assert "primer_secuencia" in sql
     assert "confirmacion = 0" in sql
     assert "hora_salida IS NOT NULL" in sql
     assert "DATEDIFF(SECOND," in sql
@@ -133,27 +137,56 @@ def test_get_reversible_exit_query_and_result(mock_odbc):
     assert repo.get_reversible_exit("ABC456", now, 900) is None
 
 
-def test_insert_arrival_returns_scope_identity(mock_odbc):
+def test_insert_arrival_returns_scope_identity_and_starts_at_zero(mock_odbc):
     _, conn, cursor = mock_odbc
     now = datetime(2026, 5, 1, 10, 30, 0)
-    cursor.fetchone.return_value = (42,)
+    cursor.fetchone.side_effect = [None, (42,)]
 
     repo = SqlServerRepository("Driver=ODBC;")
     stay_id = repo.insert_arrival("AA123BB", now)
 
     assert stay_id == 42
     assert isinstance(stay_id, int)
-    sql, params = cursor.execute.call_args[0]
+    prev_sql = cursor.execute.call_args_list[0][0][0]
+    assert "SELECT TOP 1 primer_secuencia" in prev_sql
+    assert "ORDER BY hora_llegada DESC, ID DESC" in prev_sql
+    sql, params = cursor.execute.call_args_list[1][0]
     assert "INSERT INTO" in sql
     assert "despachos_camiones" in sql
+    assert "primer_secuencia" in sql
     assert "SCOPE_IDENTITY()" in sql
-    assert params == ("AA123BB", now)
+    assert params == ("AA123BB", 0, now)
+    conn.commit.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("prev_seq", "expected_next"),
+    [
+        (0, 24),
+        (25, 49),
+        (975, 999),
+        (976, 0),
+        (997, 21),
+        (999, 23),
+    ],
+)
+def test_insert_arrival_increments_and_wraps_sequence(mock_odbc, prev_seq, expected_next):
+    _, conn, cursor = mock_odbc
+    now = datetime(2026, 5, 1, 10, 30, 0)
+    cursor.fetchone.side_effect = [(prev_seq,), (43,)]
+
+    repo = SqlServerRepository("Driver=ODBC;")
+    stay_id = repo.insert_arrival("AA123BB", now)
+
+    assert stay_id == 43
+    _, params = cursor.execute.call_args_list[1][0]
+    assert params == ("AA123BB", expected_next, now)
     conn.commit.assert_called_once()
 
 
 def test_insert_arrival_raises_if_no_identity(mock_odbc):
     _, conn, cursor = mock_odbc
-    cursor.fetchone.return_value = (None,)
+    cursor.fetchone.side_effect = [None, (None,)]
     repo = SqlServerRepository("Driver=ODBC;")
 
     with pytest.raises(RuntimeError):

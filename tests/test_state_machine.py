@@ -51,10 +51,16 @@ class FakeRepository:
     def insert_arrival(self, patente: str, now: datetime) -> int:
         stay_id = self._next_id
         self._next_id += 1
+        if self.stays:
+            latest = max(self.stays, key=lambda s: (s.hora_llegada, s.id))
+            next_seq = (latest.primer_secuencia + 24) % 1000
+        else:
+            next_seq = 0
         self.stays.append(
             StayRecord(
                 id=stay_id,
                 patente=patente,
+                primer_secuencia=next_seq,
                 hora_llegada=now,
                 hora_salida=None,
                 confirmacion=False,
@@ -117,6 +123,7 @@ def test_new_arrival_inserts_open_stay() -> None:
     assert len(repo.stays) == 1
     stay = repo.stays[0]
     assert stay.patente == "AA123BB"
+    assert stay.primer_secuencia == 0
     assert stay.hora_llegada == _ts(0)
     assert stay.hora_salida is None
     assert stay.confirmacion is False
@@ -176,9 +183,11 @@ def test_same_plate_after_grace_expires_creates_new_stay() -> None:
     assert len(repo.stays) == 2
     first, second = repo.stays
     assert first.patente == "AA123BB"
+    assert first.primer_secuencia == 0
     assert first.hora_salida == _ts(5)
     assert first.confirmacion is True
     assert second.patente == "AA123BB"
+    assert second.primer_secuencia == 24
     assert second.hora_llegada == _ts(21)
     assert second.hora_salida is None
     assert second.confirmacion is False

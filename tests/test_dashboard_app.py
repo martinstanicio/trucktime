@@ -51,19 +51,27 @@ class FakeDashboardRepo:
     def count_stays(self) -> int:
         return len(self.stays)
 
-    def update_stay_times(
+    def update_stay(
         self,
         stay_id: int,
+        patente: str,
+        primer_secuencia: int,
         hora_llegada: datetime,
         hora_salida: datetime | None,
     ) -> bool:
+        cleaned_plate = patente.strip().upper()
+        if not cleaned_plate or len(cleaned_plate) > 7:
+            raise ValueError("La patente debe tener entre 1 y 7 caracteres.")
+        if not (0 <= primer_secuencia <= 999):
+            raise ValueError("La primer secuencia debe estar entre 0 y 999.")
         if hora_salida is not None and hora_salida < hora_llegada:
             raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
         for idx, stay in enumerate(self.stays):
             if stay.id == stay_id:
                 self.stays[idx] = DashboardStay(
                     id=stay.id,
-                    patente=stay.patente,
+                    patente=cleaned_plate,
+                    primer_secuencia=primer_secuencia,
                     hora_llegada=hora_llegada,
                     hora_salida=hora_salida,
                 )
@@ -132,12 +140,14 @@ def test_api_dashboard_active_stay_and_ordering(tmp_path):
     active = DashboardStay(
         id=2,
         patente="AF894FG",
+        primer_secuencia=997,
         hora_llegada=datetime(2026, 12, 22, 8, 14, 22),
         hora_salida=None,
     )
     earlier = DashboardStay(
         id=1,
         patente="KLM482",
+        primer_secuencia=973,
         hora_llegada=datetime(2026, 12, 22, 1, 15, 30),
         hora_salida=datetime(2026, 12, 22, 1, 49, 30),
     )
@@ -160,6 +170,7 @@ def test_api_dashboard_active_stay_and_ordering(tmp_path):
 
     # Table stays: newest first (excludes too_old)
     assert [s["patente"] for s in data["stays"]] == ["AF894FG", "KLM482"]
+    assert [s["primer_secuencia"] for s in data["stays"]] == [997, 973]
     assert data["stays"][0]["is_active"] is True
     assert data["stays"][1]["is_active"] is False
     assert data["stays"][1]["plate_style"] == "legacy"
@@ -180,6 +191,7 @@ def test_dashboard_html_renders(tmp_path):
     resp = client.get("/")
     assert resp.status_code == 200
     assert "TruckTime" in resp.text
+    assert "Primer secuencia" in resp.text
     assert "chart.umd.min.js" in resp.text
     assert "Revisar patentes" not in resp.text
 
@@ -237,11 +249,12 @@ def test_config_post_thresholds_valid_and_invalid(tmp_path):
     assert repo.thresholds == ThresholdConfig(20, 45)
 
 
-def test_config_post_update_stay_times(tmp_path):
+def test_config_post_update_stay(tmp_path):
     meta = _write_metadata(tmp_path, ["AF894FG"])
     open_stay = DashboardStay(
         id=7,
         patente="AF894FG",
+        primer_secuencia=24,
         hora_llegada=datetime(2026, 12, 22, 8, 0, 0),
         hora_salida=None,
     )
@@ -252,12 +265,19 @@ def test_config_post_update_stay_times(tmp_path):
     page = client.get("/config")
     assert page.status_code == 200
     assert "Corrección de estadías" in page.text
+    assert "Primer secuencia" in page.text
+    assert "Duración (min)" in page.text
+    assert 'list="valid-plates-list"' in page.text
+    assert 'value="24"' in page.text
     assert "2026-12-22T08:00:00" in page.text
     assert "Página 1 de 1" in page.text
 
+    # Allows updating to any plate (not restricted to model plates)
     ok_resp = client.post(
         "/config/stays/7",
         data={
+            "patente": "ab123cd",
+            "primer_secuencia": "997",
             "hora_llegada": "2026-12-22T08:05:00",
             "hora_salida": "2026-12-22T08:40:00",
         },
@@ -265,23 +285,61 @@ def test_config_post_update_stay_times(tmp_path):
     )
     assert ok_resp.status_code == 303
     assert "ok" in parse_qs(urlparse(ok_resp.headers["location"]).query)
+    assert repo.stays[0].patente == "AB123CD"
+    assert repo.stays[0].primer_secuencia == 997
     assert repo.stays[0].hora_llegada == datetime(2026, 12, 22, 8, 5, 0)
     assert repo.stays[0].hora_salida == datetime(2026, 12, 22, 8, 40, 0)
 
     # Clear exit time to leave open again
     reopen_resp = client.post(
         "/config/stays/7",
-        data={"hora_llegada": "2026-12-22T08:05:00", "hora_salida": ""},
+        data={
+            "patente": "AF894FG",
+            "primer_secuencia": "0",
+            "hora_llegada": "2026-12-22T08:05:00",
+            "hora_salida": "",
+        },
         follow_redirects=False,
     )
     assert reopen_resp.status_code == 303
     assert "ok" in parse_qs(urlparse(reopen_resp.headers["location"]).query)
     assert repo.stays[0].hora_salida is None
+    assert repo.stays[0].primer_secuencia == 0
+
+    # Reject out-of-range sequence
+    bad_seq = client.post(
+        "/config/stays/7",
+        data={
+            "patente": "AF894FG",
+            "primer_secuencia": "1000",
+            "hora_llegada": "2026-12-22T08:05:00",
+            "hora_salida": "",
+        },
+        follow_redirects=False,
+    )
+    assert bad_seq.status_code == 303
+    assert "error" in parse_qs(urlparse(bad_seq.headers["location"]).query)
+
+    # Reject non-integer sequence
+    bad_seq_type = client.post(
+        "/config/stays/7",
+        data={
+            "patente": "AF894FG",
+            "primer_secuencia": "abc",
+            "hora_llegada": "2026-12-22T08:05:00",
+            "hora_salida": "",
+        },
+        follow_redirects=False,
+    )
+    assert bad_seq_type.status_code == 303
+    assert "error" in parse_qs(urlparse(bad_seq_type.headers["location"]).query)
 
     # Reject exit before arrival
     bad_order = client.post(
         "/config/stays/7",
         data={
+            "patente": "AF894FG",
+            "primer_secuencia": "0",
             "hora_llegada": "2026-12-22T09:00:00",
             "hora_salida": "2026-12-22T08:00:00",
         },
@@ -293,7 +351,12 @@ def test_config_post_update_stay_times(tmp_path):
     # Reject missing stay ID
     missing_resp = client.post(
         "/config/stays/999",
-        data={"hora_llegada": "2026-12-22T08:00:00", "hora_salida": ""},
+        data={
+            "patente": "AF894FG",
+            "primer_secuencia": "0",
+            "hora_llegada": "2026-12-22T08:00:00",
+            "hora_salida": "",
+        },
         follow_redirects=False,
     )
     assert missing_resp.status_code == 303

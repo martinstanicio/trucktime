@@ -280,9 +280,7 @@ def create_app(
             {
                 "patente": plate,
                 "in_model": plate in model_plates_set,
-                "visit_count": stats_by_plate[plate].visit_count
-                if plate in stats_by_plate
-                else 0,
+                "visit_count": stats_by_plate[plate].visit_count if plate in stats_by_plate else 0,
                 "time_since_last_visit": format_time_since_label(
                     stats_by_plate.get(plate), current
                 ),

@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "trucktime"
 version = "0.1.0"
 description = "CPU-only custom neural network license plate monitoring service for Microsoft SQL Server 2023."
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi",
     "jinja2",
@@ -50,11 +50,11 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.14"

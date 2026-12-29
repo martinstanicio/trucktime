@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     config_table_name: str = Field(default="config", min_length=1)
 
     @model_validator(mode="after")
-    def _validate_cross_field_bounds(self) -> "Settings":
+    def _validate_cross_field_bounds(self) -> Settings:
         if self.rtsp_max_retry_delay_seconds < self.rtsp_retry_delay_seconds:
             raise ValueError("rtsp_max_retry_delay_seconds must be >= rtsp_retry_delay_seconds")
         return self

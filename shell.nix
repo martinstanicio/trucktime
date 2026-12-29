@@ -3,7 +3,7 @@
 }:
 pkgs.mkShell {
   packages = with pkgs; [
-    python312
+    python314
     unixodbc
     uv
     (pkgs.writeShellScriptBin "colab" ''
@@ -21,7 +21,7 @@ pkgs.mkShell {
         zlib
       ]
     );
-    UV_PYTHON = "${pkgs.python312}/bin/python";
+    UV_PYTHON = "${pkgs.python314}/bin/python";
   };
 
   shellHook = ''

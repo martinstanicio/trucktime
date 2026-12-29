@@ -115,7 +115,7 @@ class SqlServerRepository:
         return self._conn
 
     @contextmanager
-    def _transaction(self) -> Generator[pyodbc.Cursor, None, None]:
+    def _transaction(self) -> Generator[pyodbc.Cursor]:
         conn = self._ensure_connection()
         cursor: pyodbc.Cursor | None = None
         try:

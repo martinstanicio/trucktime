@@ -245,7 +245,7 @@ def _export_to_onnx(
     }
     try:
         params = inspect.signature(torch.onnx.export).parameters
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         params = {}
     if "dynamo" in params:
         export_kwargs["dynamo"] = False

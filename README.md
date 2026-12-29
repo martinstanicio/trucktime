@@ -15,7 +15,7 @@ Servicio en Python (100% CPU en producción) para monitorear una cámara IP (RTS
 ## Requisitos previos
 
 - **Sistema operativo (producción):** Windows (Windows Server / Windows 10/11)
-- **Python:** Python 3.11–3.12 (gestionado automáticamente con `uv`)
+- **Python:** Python 3.14 (gestionado automáticamente con `uv`)
 - **Base de datos:** Microsoft SQL Server 2023 (o SQL Server Express)
 - **Driver ODBC:** **Microsoft ODBC Driver 18 for SQL Server**
 

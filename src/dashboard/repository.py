@@ -95,7 +95,7 @@ class DashboardRepository:
         self._config_table = _validate_table_name(config_table)
 
     @contextmanager
-    def _cursor(self, *, commit: bool = False) -> Generator[pyodbc.Cursor, None, None]:
+    def _cursor(self, *, commit: bool = False) -> Generator[pyodbc.Cursor]:
         conn = pyodbc.connect(self._connection_str, autocommit=False)
         cursor: pyodbc.Cursor | None = None
         try:

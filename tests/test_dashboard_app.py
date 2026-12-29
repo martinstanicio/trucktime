@@ -9,8 +9,13 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 
 from src.config import Settings
-from src.dashboard.app import create_app, format_duration_label, format_plate_display
-from src.dashboard.repository import DashboardStay, ThresholdConfig
+from src.dashboard.app import (
+    create_app,
+    format_duration_label,
+    format_plate_display,
+    format_time_since_label,
+)
+from src.dashboard.repository import DashboardStay, PlateStats, ThresholdConfig
 
 
 class FakeDashboardRepo:
@@ -50,6 +55,61 @@ class FakeDashboardRepo:
 
     def count_stays(self) -> int:
         return len(self.stays)
+
+    def get_plate_stats(self) -> dict[str, PlateStats]:
+        grouped: dict[str, list[DashboardStay]] = {}
+        for stay in self.stays:
+            grouped.setdefault(stay.patente.upper(), []).append(stay)
+        result: dict[str, PlateStats] = {}
+        for plate, items in grouped.items():
+            exits = [s.hora_salida for s in items if s.hora_salida is not None]
+            result[plate] = PlateStats(
+                patente=plate,
+                visit_count=len(items),
+                last_arrival=max(s.hora_llegada for s in items),
+                last_exit=max(exits) if exits else None,
+                has_active_stay=any(s.hora_salida is None for s in items),
+            )
+        return result
+
+    def get_next_sequence(self) -> int:
+        if not self.stays:
+            return 0
+        latest = max(self.stays, key=lambda s: (s.hora_llegada, s.id))
+        return (latest.primer_secuencia + 24) % 1000
+
+    def create_stay(
+        self,
+        patente: str,
+        primer_secuencia: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> int:
+        cleaned_plate = patente.strip().upper()
+        if not cleaned_plate or len(cleaned_plate) > 7:
+            raise ValueError("La patente debe tener entre 1 y 7 caracteres.")
+        if not (0 <= primer_secuencia <= 999):
+            raise ValueError("La primer secuencia debe estar entre 0 y 999.")
+        if hora_salida is not None and hora_salida < hora_llegada:
+            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
+        new_id = max((s.id for s in self.stays), default=0) + 1
+        self.stays.append(
+            DashboardStay(
+                id=new_id,
+                patente=cleaned_plate,
+                primer_secuencia=primer_secuencia,
+                hora_llegada=hora_llegada,
+                hora_salida=hora_salida,
+            )
+        )
+        return new_id
+
+    def delete_stay(self, stay_id: int) -> bool:
+        for idx, stay in enumerate(self.stays):
+            if stay.id == stay_id:
+                del self.stays[idx]
+                return True
+        return False
 
     def update_stay(
         self,
@@ -196,23 +256,95 @@ def test_dashboard_html_renders(tmp_path):
     assert "Revisar patentes" not in resp.text
 
 
-def test_config_html_lists_model_plates_without_sync_status(tmp_path):
+def test_config_html_lists_model_plates_with_stats(tmp_path):
     meta = _write_metadata(tmp_path, ["AF894FG", "AF894FK"])
-    repo = FakeDashboardRepo()
-    app = create_app(_make_settings(meta), repo=repo)
+    now = datetime(2026, 12, 22, 12, 0, 0)
+    repo = FakeDashboardRepo(
+        stays=[
+            DashboardStay(
+                id=1,
+                patente="AF894FG",
+                primer_secuencia=0,
+                hora_llegada=datetime(2026, 12, 22, 10, 0, 0),
+                hora_salida=datetime(2026, 12, 22, 10, 30, 0),
+            ),
+            DashboardStay(
+                id=2,
+                patente="AF894FG",
+                primer_secuencia=24,
+                hora_llegada=datetime(2026, 12, 22, 11, 0, 0),
+                hora_salida=datetime(2026, 12, 22, 11, 18, 0),
+            ),
+            DashboardStay(
+                id=3,
+                patente="ZZ999ZZ",
+                primer_secuencia=48,
+                hora_llegada=datetime(2026, 12, 22, 11, 30, 0),
+                hora_salida=None,
+            ),
+        ]
+    )
+    app = create_app(_make_settings(meta), repo=repo, now_fn=lambda: now)
     client = TestClient(app)
 
     resp = client.get("/config")
     assert resp.status_code == 200
+    assert "Patentes válidas" not in resp.text
+    assert '<h2 class="config-card-title">Patentes</h2>' in resp.text
+    assert "3 registradas" in resp.text
     assert "AF 894 FG" in resp.text
     assert "AF 894 FK" in resp.text
+    assert "ZZ 999 ZZ" in resp.text
+    assert "No en modelo" in resp.text
+    assert "Cantidad de visitas" in resp.text
+    assert "Tiempo desde la última visita" in resp.text
+    assert "42 min" in resp.text
+    assert "En planta" in resp.text
+    assert "Sin visitas" in resp.text
     assert "Sincronizada" not in resp.text
     assert "Sincronizado" not in resp.text
     assert "no coinciden con el modelo" not in resp.text
     assert "Estado en modelo" not in resp.text
     assert "dbo.patentes" not in resp.text
     assert "Agregar patente" not in resp.text
-    assert "Eliminar" not in resp.text
+
+
+def test_format_time_since_label():
+    now = datetime(2026, 12, 22, 12, 0, 0)
+    assert format_time_since_label(None, now) == "Sin visitas"
+    assert (
+        format_time_since_label(
+            PlateStats("AF894FG", 1, datetime(2026, 12, 22, 11, 30, 0), None, True),
+            now,
+        )
+        == "En planta"
+    )
+    assert (
+        format_time_since_label(
+            PlateStats(
+                "AF894FG",
+                1,
+                datetime(2026, 12, 22, 9, 0, 0),
+                datetime(2026, 12, 22, 9, 45, 0),
+                False,
+            ),
+            now,
+        )
+        == "2 h 15 min"
+    )
+    assert (
+        format_time_since_label(
+            PlateStats(
+                "AF894FG",
+                1,
+                datetime(2026, 12, 20, 8, 0, 0),
+                datetime(2026, 12, 20, 9, 0, 0),
+                False,
+            ),
+            now,
+        )
+        == "2 d 3 h"
+    )
 
 
 def test_config_post_thresholds_valid_and_invalid(tmp_path):
@@ -361,6 +493,62 @@ def test_config_post_update_stay(tmp_path):
     )
     assert missing_resp.status_code == 303
     assert "error" in parse_qs(urlparse(missing_resp.headers["location"]).query)
+
+
+def test_config_post_create_and_delete_stay(tmp_path):
+    meta = _write_metadata(tmp_path, ["AF894FG"])
+    repo = FakeDashboardRepo(stays=[])
+    app = create_app(_make_settings(meta), repo=repo)
+    client = TestClient(app)
+
+    page = client.get("/config")
+    assert page.status_code == 200
+    assert "Agregar estadía" in page.text
+    assert 'id="create-stay-dialog"' in page.text
+    assert 'id="delete-stay-dialog"' in page.text
+
+    create_resp = client.post(
+        "/config/stays",
+        data={
+            "patente": "zz111zz",
+            "primer_secuencia": "997",
+            "hora_llegada": "2026-12-22T08:00:00",
+            "hora_salida": "2026-12-22T08:45:00",
+        },
+        follow_redirects=False,
+    )
+    assert create_resp.status_code == 303
+    assert "ok" in parse_qs(urlparse(create_resp.headers["location"]).query)
+    assert len(repo.stays) == 1
+    assert repo.stays[0].patente == "ZZ111ZZ"
+    assert repo.stays[0].primer_secuencia == 997
+    created_id = repo.stays[0].id
+
+    # Invalid create rejected
+    bad_create = client.post(
+        "/config/stays",
+        data={
+            "patente": "ZZ111ZZ",
+            "primer_secuencia": "1001",
+            "hora_llegada": "2026-12-22T08:00:00",
+            "hora_salida": "",
+        },
+        follow_redirects=False,
+    )
+    assert bad_create.status_code == 303
+    assert "error" in parse_qs(urlparse(bad_create.headers["location"]).query)
+    assert len(repo.stays) == 1
+
+    # Delete existing stay
+    del_resp = client.post(f"/config/stays/{created_id}/delete", follow_redirects=False)
+    assert del_resp.status_code == 303
+    assert "ok" in parse_qs(urlparse(del_resp.headers["location"]).query)
+    assert repo.stays == []
+
+    # Delete missing stay
+    missing_del = client.post("/config/stays/999/delete", follow_redirects=False)
+    assert missing_del.status_code == 303
+    assert "error" in parse_qs(urlparse(missing_del.headers["location"]).query)
 
 
 def test_start_dashboard_server_stops_cleanly(monkeypatch, tmp_path):

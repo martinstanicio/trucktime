@@ -42,6 +42,17 @@ class DashboardStay:
     primer_secuencia: int = 0
 
 
+@dataclass(frozen=True)
+class PlateStats:
+    """Aggregated visit statistics for a license plate."""
+
+    patente: str
+    visit_count: int
+    last_arrival: datetime | None
+    last_exit: datetime | None
+    has_active_stay: bool
+
+
 def compute_wait_status(
     elapsed_seconds: float | None,
     thresholds: ThresholdConfig,
@@ -225,6 +236,76 @@ class DashboardRepository:
             row = cursor.fetchone()
         return int(row[0]) if row is not None and row[0] is not None else 0
 
+    def get_plate_stats(self) -> dict[str, PlateStats]:
+        """Return aggregated visit counts and last visit timestamps grouped by plate."""
+        sql = (
+            f"SELECT UPPER(patente), COUNT(*), MAX(hora_llegada), MAX(hora_salida), "
+            f"MAX(CASE WHEN hora_salida IS NULL THEN 1 ELSE 0 END) "
+            f"FROM [{self._dispatch_table}] "
+            f"GROUP BY UPPER(patente)"
+        )
+        with self._cursor() as cursor:
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+        stats: dict[str, PlateStats] = {}
+        for row in rows:
+            plate = str(row[0]).strip().upper()
+            stats[plate] = PlateStats(
+                patente=plate,
+                visit_count=int(row[1]),
+                last_arrival=row[2],
+                last_exit=row[3],
+                has_active_stay=bool(row[4]),
+            )
+        return stats
+
+    def get_next_sequence(self) -> int:
+        """Return the next default starting sequence (+24 mod 1000) or 0 if empty."""
+        sql = (
+            f"SELECT TOP 1 primer_secuencia "
+            f"FROM [{self._dispatch_table}] "
+            f"ORDER BY hora_llegada DESC, ID DESC"
+        )
+        with self._cursor() as cursor:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+        if row is not None and row[0] is not None:
+            return (int(row[0]) + 24) % 1000
+        return 0
+
+    def create_stay(
+        self,
+        patente: str,
+        primer_secuencia: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> int:
+        """Manually insert a new stay record and return its generated ID."""
+        cleaned_plate = patente.strip().upper()
+        if not cleaned_plate or len(cleaned_plate) > 7:
+            raise ValueError("La patente debe tener entre 1 y 7 caracteres.")
+        if not (0 <= primer_secuencia <= 999):
+            raise ValueError("La primer secuencia debe estar entre 0 y 999.")
+        if hora_salida is not None and hora_salida < hora_llegada:
+            raise ValueError("La hora de salida no puede ser anterior a la hora de llegada.")
+        confirmed = 1 if hora_salida is not None else 0
+        sql = (
+            f"SET NOCOUNT ON; "
+            f"INSERT INTO [{self._dispatch_table}] "
+            f"(patente, primer_secuencia, hora_llegada, hora_salida, confirmacion) "
+            f"VALUES (?, ?, ?, ?, ?); "
+            f"SELECT CAST(SCOPE_IDENTITY() AS BIGINT);"
+        )
+        with self._cursor(commit=True) as cursor:
+            cursor.execute(
+                sql,
+                (cleaned_plate, primer_secuencia, hora_llegada, hora_salida, confirmed),
+            )
+            row = cursor.fetchone()
+            if row is None or row[0] is None:
+                raise RuntimeError("Failed to retrieve SCOPE_IDENTITY() for stay")
+            return int(row[0])
+
     def update_stay(
         self,
         stay_id: int,
@@ -253,4 +334,11 @@ class DashboardRepository:
                 sql,
                 (cleaned_plate, primer_secuencia, hora_llegada, hora_salida, confirmed, stay_id),
             )
+            return int(cursor.rowcount) > 0
+
+    def delete_stay(self, stay_id: int) -> bool:
+        """Delete an existing stay record by ID."""
+        sql = f"DELETE FROM [{self._dispatch_table}] WHERE ID = ?"
+        with self._cursor(commit=True) as cursor:
+            cursor.execute(sql, (stay_id,))
             return int(cursor.rowcount) > 0

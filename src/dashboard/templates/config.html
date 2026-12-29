@@ -5,6 +5,102 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TruckTime — Configuración</title>
   <link rel="stylesheet" href="/static/style.css">
+  <dialog id="create-stay-dialog" class="modal-dialog" aria-labelledby="create-stay-title">
+    <form method="post" action="/config/stays" class="modal-content" data-stay-row>
+      <div class="modal-header">
+        <h3 id="create-stay-title" class="modal-title">Agregar estadía</h3>
+        <button type="button" class="icon-btn" data-close-dialog="create-stay-dialog" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="create-patente">Patente</label>
+          <input
+            id="create-patente"
+            name="patente"
+            class="text-input plate-input"
+            type="text"
+            maxlength="7"
+            list="valid-plates-list"
+            required
+          >
+        </div>
+        <div>
+          <label class="field-label" for="create-primer-secuencia">Primer secuencia (0-999)</label>
+          <input
+            id="create-primer-secuencia"
+            name="primer_secuencia"
+            class="text-input seq-input"
+            type="number"
+            min="0"
+            max="999"
+            step="1"
+            required
+            value="{{ next_sequence }}"
+          >
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="create-hora-llegada">Hora de llegada</label>
+          <input
+            id="create-hora-llegada"
+            name="hora_llegada"
+            class="text-input"
+            type="datetime-local"
+            step="1"
+            required
+            value="{{ default_arrival | dt_local }}"
+          >
+        </div>
+        <div>
+          <label class="field-label" for="create-hora-salida">Hora de salida (opcional)</label>
+          <input
+            id="create-hora-salida"
+            name="hora_salida"
+            class="text-input"
+            type="datetime-local"
+            step="1"
+          >
+        </div>
+      </div>
+
+      <div>
+        <label class="field-label" for="create-duracion">Duración (min, opcional)</label>
+        <input
+          id="create-duracion"
+          class="text-input"
+          type="number"
+          min="0"
+          step="1"
+          data-duration-input
+        >
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary btn-sm" data-close-dialog="create-stay-dialog">Cancelar</button>
+        <button type="submit" class="btn-primary btn-sm">Agregar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-stay-dialog" class="modal-dialog" aria-labelledby="delete-stay-title">
+    <form id="delete-stay-form" method="post" action="" class="modal-content">
+      <div class="modal-header">
+        <h3 id="delete-stay-title" class="modal-title">Eliminar estadía</h3>
+        <button type="button" class="icon-btn" data-close-dialog="delete-stay-dialog" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="delete-stay-message" class="modal-body-text">
+        ¿Seguro que querés eliminar esta estadía? Esta acción no se puede deshacer.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary btn-sm" data-close-dialog="delete-stay-dialog">Cancelar</button>
+        <button type="submit" class="btn-danger btn-sm">Eliminar</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     (function () {
       var saved = localStorage.getItem("trucktime-theme");
@@ -99,31 +195,40 @@
 
     <section class="config-card">
       <div class="config-card-header">
-        <h2 class="config-card-title">Patentes válidas</h2>
-        <span class="config-count">{{ plates | length }} habilitadas</span>
+        <h2 class="config-card-title">Patentes</h2>
+        <span class="config-count">{{ plate_rows | length }} registradas</span>
       </div>
 
       <table class="plates-table">
         <thead>
           <tr>
             <th>Patente</th>
+            <th>Cantidad de visitas</th>
+            <th>Tiempo desde la última visita</th>
           </tr>
         </thead>
         <tbody>
-          {% for p in plates %}
+          {% for row in plate_rows %}
             <tr>
               <td>
-                <span class="plate-badge plate-md {{ p | plate_style }}">{{ p | format_plate }}</span>
+                <div class="plate-cell">
+                  <span class="plate-badge plate-md {{ row.patente | plate_style }}">{{ row.patente | format_plate }}</span>
+                  {% if not row.in_model %}
+                    <span class="sync-missing-pill" title="Esta patente no está incluida en el modelo entrenado">&#9888; No en modelo</span>
+                  {% endif %}
+                </div>
               </td>
+              <td class="mono-cell">{{ row.visit_count }}</td>
+              <td class="mono-cell">{{ row.time_since_last_visit }}</td>
             </tr>
           {% else %}
             <tr>
-              <td class="empty-table">No hay patentes disponibles en el modelo entrenado.</td>
+              <td colspan="3" class="empty-table">No hay patentes registradas.</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
-      <div class="alert-note">Solo lectura. Para agregar o quitar patentes, reentrená el modelo y actualizá los archivos en <code>models/</code>.</div>
+      <div class="alert-note">Las patentes marcadas con advertencia no están en el modelo entrenado. Para agregar o quitar patentes del reconocimiento automático, reentrená el modelo y actualizá los archivos en <code>models/</code>.</div>
     </section>
 
     <section class="config-card">
@@ -132,6 +237,10 @@
         <span class="config-count">{{ total_stays }} totales &middot; Página {{ page }} de {{ total_pages }}</span>
       </div>
       <div class="alert-note">Usar únicamente para corregir datos de estadías. Dejá la hora de salida o la duración vacía si el camión sigue en planta. Podés ingresar cualquier patente (hasta 7 caracteres).</div>
+
+      <div class="stays-toolbar">
+        <button id="open-create-stay-btn" type="button" class="btn-primary btn-sm">+ Agregar estadía</button>
+      </div>
 
       <datalist id="valid-plates-list">
         {% for p in plates %}
@@ -212,9 +321,22 @@
                   >
                 </td>
                 <td>
-                  <form id="stay-form-{{ stay.id }}" method="post" action="/config/stays/{{ stay.id }}">
-                    <button type="submit" class="btn-primary btn-sm">Guardar</button>
-                  </form>
+                  <div class="row-actions">
+                    <form id="stay-form-{{ stay.id }}" method="post" action="/config/stays/{{ stay.id }}">
+                      <button type="submit" class="btn-primary btn-sm">Guardar</button>
+                    </form>
+                    <button
+                      type="button"
+                      class="btn-danger btn-sm"
+                      data-delete-stay
+                      data-stay-id="{{ stay.id }}"
+                      data-stay-plate="{{ stay.patente }}"
+                      data-stay-seq="{{ stay.primer_secuencia }}"
+                      data-stay-arrival="{{ stay.hora_llegada | dt_local }}"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
                 </td>
               </tr>
             {% else %}
@@ -243,6 +365,102 @@
       {% endif %}
     </section>
   </div>
+
+  <dialog id="create-stay-dialog" class="modal-dialog" aria-labelledby="create-stay-title">
+    <form method="post" action="/config/stays" class="modal-content" data-stay-row>
+      <div class="modal-header">
+        <h3 id="create-stay-title" class="modal-title">Agregar estadía</h3>
+        <button type="button" class="icon-btn" data-close-dialog="create-stay-dialog" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="create-patente">Patente</label>
+          <input
+            id="create-patente"
+            name="patente"
+            class="text-input plate-input"
+            type="text"
+            maxlength="7"
+            list="valid-plates-list"
+            required
+          >
+        </div>
+        <div>
+          <label class="field-label" for="create-primer-secuencia">Primer secuencia (0-999)</label>
+          <input
+            id="create-primer-secuencia"
+            name="primer_secuencia"
+            class="text-input seq-input"
+            type="number"
+            min="0"
+            max="999"
+            step="1"
+            required
+            value="{{ next_sequence }}"
+          >
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="create-hora-llegada">Hora de llegada</label>
+          <input
+            id="create-hora-llegada"
+            name="hora_llegada"
+            class="text-input"
+            type="datetime-local"
+            step="1"
+            required
+            value="{{ default_arrival | dt_local }}"
+          >
+        </div>
+        <div>
+          <label class="field-label" for="create-hora-salida">Hora de salida (opcional)</label>
+          <input
+            id="create-hora-salida"
+            name="hora_salida"
+            class="text-input"
+            type="datetime-local"
+            step="1"
+          >
+        </div>
+      </div>
+
+      <div>
+        <label class="field-label" for="create-duracion">Duración (min, opcional)</label>
+        <input
+          id="create-duracion"
+          class="text-input"
+          type="number"
+          min="0"
+          step="1"
+          data-duration-input
+        >
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary btn-sm" data-close-dialog="create-stay-dialog">Cancelar</button>
+        <button type="submit" class="btn-primary btn-sm">Agregar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-stay-dialog" class="modal-dialog" aria-labelledby="delete-stay-title">
+    <form id="delete-stay-form" method="post" action="" class="modal-content">
+      <div class="modal-header">
+        <h3 id="delete-stay-title" class="modal-title">Eliminar estadía</h3>
+        <button type="button" class="icon-btn" data-close-dialog="delete-stay-dialog" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="delete-stay-message" class="modal-body-text">
+        ¿Seguro que querés eliminar esta estadía? Esta acción no se puede deshacer.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary btn-sm" data-close-dialog="delete-stay-dialog">Cancelar</button>
+        <button type="submit" class="btn-danger btn-sm">Eliminar</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     (function () {
@@ -289,11 +507,11 @@
         );
       }
 
-      document.querySelectorAll("tr[data-stay-row]").forEach(function (row) {
-        var plateInput = row.querySelector('input[name="patente"]');
-        var arrivalInput = row.querySelector('input[name="hora_llegada"]');
-        var exitInput = row.querySelector('input[name="hora_salida"]');
-        var durationInput = row.querySelector("input[data-duration-input]");
+      document.querySelectorAll("[data-stay-row]").forEach(function (container) {
+        var plateInput = container.querySelector('input[name="patente"]');
+        var arrivalInput = container.querySelector('input[name="hora_llegada"]');
+        var exitInput = container.querySelector('input[name="hora_salida"]');
+        var durationInput = container.querySelector("input[data-duration-input]");
 
         if (plateInput) {
           plateInput.addEventListener("input", function () {
@@ -339,6 +557,43 @@
         exitInput.addEventListener("change", syncDurationFromExit);
         durationInput.addEventListener("input", syncExitFromDuration);
         durationInput.addEventListener("change", syncExitFromDuration);
+      });
+
+      var createDialog = document.getElementById("create-stay-dialog");
+      var openCreateBtn = document.getElementById("open-create-stay-btn");
+      if (openCreateBtn && createDialog && typeof createDialog.showModal === "function") {
+        openCreateBtn.addEventListener("click", function () {
+          createDialog.showModal();
+          var plateField = document.getElementById("create-patente");
+          if (plateField) plateField.focus();
+        });
+      }
+
+      var deleteDialog = document.getElementById("delete-stay-dialog");
+      var deleteForm = document.getElementById("delete-stay-form");
+      var deleteMessage = document.getElementById("delete-stay-message");
+      document.querySelectorAll("[data-delete-stay]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          if (!deleteDialog || !deleteForm || !deleteMessage) return;
+          var stayId = btn.getAttribute("data-stay-id");
+          var stayPlate = btn.getAttribute("data-stay-plate") || "";
+          var staySeq = btn.getAttribute("data-stay-seq") || "";
+          var stayArrival = btn.getAttribute("data-stay-arrival") || "";
+          deleteForm.setAttribute("action", "/config/stays/" + stayId + "/delete");
+          deleteMessage.textContent =
+            "¿Seguro que querés eliminar la estadía #" + stayId +
+            " (" + stayPlate + ", sec. " + staySeq + ", llegada " + stayArrival + ")? " +
+            "Esta acción no se puede deshacer.";
+          deleteDialog.showModal();
+        });
+      });
+
+      document.querySelectorAll("[data-close-dialog]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var targetId = btn.getAttribute("data-close-dialog");
+          var dlg = targetId ? document.getElementById(targetId) : null;
+          if (dlg && dlg.open) dlg.close();
+        });
       });
     })();
   </script>

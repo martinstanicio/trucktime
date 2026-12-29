@@ -19,6 +19,7 @@ from src.config import Settings
 from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
+    PlateStats,
     ThresholdConfig,
     compute_wait_status,
     load_model_plates,
@@ -47,6 +48,18 @@ class DashboardRepoProtocol(Protocol):
 
     def count_stays(self) -> int: ...
 
+    def get_plate_stats(self) -> dict[str, PlateStats]: ...
+
+    def get_next_sequence(self) -> int: ...
+
+    def create_stay(
+        self,
+        patente: str,
+        primer_secuencia: int,
+        hora_llegada: datetime,
+        hora_salida: datetime | None,
+    ) -> int: ...
+
     def update_stay(
         self,
         stay_id: int,
@@ -55,6 +68,8 @@ class DashboardRepoProtocol(Protocol):
         hora_llegada: datetime,
         hora_salida: datetime | None,
     ) -> bool: ...
+
+    def delete_stay(self, stay_id: int) -> bool: ...
 
 
 def format_plate_display(plate: str) -> str:
@@ -87,6 +102,28 @@ def format_duration_label(total_seconds: float) -> str:
         return f"{total_minutes} min"
     hours, minutes = divmod(total_minutes, 60)
     return f"{hours} h {minutes:02d} min"
+
+
+def format_time_since_label(stats: PlateStats | None, now: datetime) -> str:
+    """Format elapsed time since a plate's last visit."""
+    if stats is None or stats.visit_count == 0:
+        return "Sin visitas"
+    if stats.has_active_stay:
+        return "En planta"
+    reference = stats.last_exit or stats.last_arrival
+    if reference is None:
+        return "Sin visitas"
+    seconds = max(0, int((now - reference).total_seconds()))
+    total_minutes = seconds // 60
+    if total_minutes < 1:
+        return "<1 min"
+    if total_minutes < 60:
+        return f"{total_minutes} min"
+    total_hours, minutes = divmod(total_minutes, 60)
+    if total_hours < 24:
+        return f"{total_hours} h {minutes:02d} min"
+    days, hours = divmod(total_hours, 24)
+    return f"{days} d {hours} h"
 
 
 def _config_redirect(*, ok: str | None = None, error: str | None = None) -> RedirectResponse:
@@ -234,16 +271,37 @@ def create_app(
         current_page = min(max(1, page), total_pages)
         offset = (current_page - 1) * page_size
 
+        current = now_fn()
         plates = load_model_plates(settings.model_metadata_path)
+        model_plates_set = set(plates)
+        stats_by_plate = repository.get_plate_stats()
+        all_plates = sorted(model_plates_set | set(stats_by_plate.keys()))
+        plate_rows = [
+            {
+                "patente": plate,
+                "in_model": plate in model_plates_set,
+                "visit_count": stats_by_plate[plate].visit_count
+                if plate in stats_by_plate
+                else 0,
+                "time_since_last_visit": format_time_since_label(
+                    stats_by_plate.get(plate), current
+                ),
+            }
+            for plate in all_plates
+        ]
         thresholds = repository.get_thresholds()
         recent_stays = repository.list_recent_stays(limit=page_size, offset=offset)
+        next_sequence = repository.get_next_sequence()
         return templates.TemplateResponse(
             request=request,
             name="config.html",
             context={
                 "plates": plates,
+                "plate_rows": plate_rows,
                 "thresholds": thresholds,
                 "recent_stays": recent_stays,
+                "next_sequence": next_sequence,
+                "default_arrival": current,
                 "page": current_page,
                 "total_pages": total_pages,
                 "total_stays": total_stays,
@@ -267,6 +325,38 @@ def create_app(
         except ValueError as exc:
             return _config_redirect(error=str(exc))
         return _config_redirect(ok="Umbrales actualizados correctamente.")
+
+    @app.post("/config/stays")
+    def create_stay_route(
+        patente: str = Form(...),
+        primer_secuencia: str = Form(...),
+        hora_llegada: str = Form(...),
+        hora_salida: str = Form(default=""),
+    ) -> RedirectResponse:
+        cleaned_plate = patente.strip().upper()
+        try:
+            seq_val = int(primer_secuencia.strip())
+        except ValueError:
+            return _config_redirect(
+                error="La primer secuencia debe ser un número entero entre 0 y 999."
+            )
+        raw_arrival = hora_llegada.strip()
+        raw_exit = hora_salida.strip()
+        try:
+            arrival = datetime.fromisoformat(raw_arrival)
+            exit_time = datetime.fromisoformat(raw_exit) if raw_exit else None
+        except ValueError:
+            return _config_redirect(error="Formato de fecha/hora inválido.")
+        try:
+            new_id = repository.create_stay(
+                cleaned_plate,
+                seq_val,
+                arrival,
+                exit_time,
+            )
+        except ValueError as exc:
+            return _config_redirect(error=str(exc))
+        return _config_redirect(ok=f"Estadía #{new_id} agregada correctamente.")
 
     @app.post("/config/stays/{stay_id}")
     def update_stay_route(
@@ -303,5 +393,12 @@ def create_app(
         if not updated:
             return _config_redirect(error=f"No se encontró la estadía #{stay_id}.")
         return _config_redirect(ok=f"Estadía #{stay_id} actualizada correctamente.")
+
+    @app.post("/config/stays/{stay_id}/delete")
+    def delete_stay_route(stay_id: int) -> RedirectResponse:
+        deleted = repository.delete_stay(stay_id)
+        if not deleted:
+            return _config_redirect(error=f"No se encontró la estadía #{stay_id}.")
+        return _config_redirect(ok=f"Estadía #{stay_id} eliminada correctamente.")
 
     return app

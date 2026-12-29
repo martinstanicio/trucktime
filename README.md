@@ -185,9 +185,16 @@ erDiagram
     despachos_camiones {
         BIGINT ID PK "IDENTITY(1,1)"
         VARCHAR(7) patente "Patente reconocida por el modelo"
+        INT primer_secuencia "Secuencia inicial (0-999, CHECK)"
         DATETIME2(0) hora_llegada "Inicio de estadía"
         DATETIME2(0) hora_salida "NULL si sigue en planta"
         BIT confirmacion "0 = abierta/provisoria, 1 = confirmada"
+    }
+
+    config {
+        TINYINT id PK "CHECK (id = 1)"
+        INT yellow_threshold_minutes "Umbral amarillo en min (> 0)"
+        INT red_threshold_minutes "Umbral rojo en min (> yellow)"
     }
 ```
 

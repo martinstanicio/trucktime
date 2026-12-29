@@ -12,6 +12,7 @@ import pytest
 from src.dashboard.repository import (
     DashboardRepository,
     DashboardStay,
+    PlateStats,
     ThresholdConfig,
     compute_wait_status,
     load_model_plates,
@@ -215,3 +216,91 @@ def test_update_stay_validates_and_updates(monkeypatch):
 
     cursor.rowcount = 0
     assert repo.update_stay(999, "AF894FG", 24, t_in, t_out) is False
+
+
+def test_get_plate_stats_groups_by_plate(monkeypatch):
+    cursor = MagicMock()
+    t1 = datetime(2026, 12, 22, 10, 0, 0)
+    t2 = datetime(2026, 12, 22, 10, 40, 0)
+    cursor.fetchall.return_value = [
+        ("af894fg", 5, t1, t2, 0),
+        ("AF894FH", 2, t1, None, 1),
+    ]
+    _mock_connect(monkeypatch, cursor)
+
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+    stats = repo.get_plate_stats()
+
+    sql = cursor.execute.call_args[0][0]
+    assert "GROUP BY UPPER(patente)" in sql
+    assert stats == {
+        "AF894FG": PlateStats(
+            patente="AF894FG",
+            visit_count=5,
+            last_arrival=t1,
+            last_exit=t2,
+            has_active_stay=False,
+        ),
+        "AF894FH": PlateStats(
+            patente="AF894FH",
+            visit_count=2,
+            last_arrival=t1,
+            last_exit=None,
+            has_active_stay=True,
+        ),
+    }
+
+
+def test_get_next_sequence_wraps_and_defaults(monkeypatch):
+    cursor = MagicMock()
+    _mock_connect(monkeypatch, cursor)
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+
+    cursor.fetchone.return_value = None
+    assert repo.get_next_sequence() == 0
+
+    cursor.fetchone.return_value = (997,)
+    assert repo.get_next_sequence() == 21
+
+    cursor.fetchone.return_value = (0,)
+    assert repo.get_next_sequence() == 24
+
+
+def test_create_stay_validates_and_returns_id(monkeypatch):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (19,)
+    connect = _mock_connect(monkeypatch, cursor)
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+
+    t_in = datetime(2026, 12, 22, 10, 0, 0)
+    t_out = datetime(2026, 12, 22, 10, 30, 0)
+
+    with pytest.raises(ValueError):
+        repo.create_stay("", 0, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.create_stay("AB123CD", 1000, t_in, t_out)
+    with pytest.raises(ValueError):
+        repo.create_stay("AB123CD", 0, t_out, t_in)
+    connect.assert_not_called()
+
+    new_id = repo.create_stay(" ab123cd ", 48, t_in, t_out)
+    assert new_id == 19
+    sql, params = cursor.execute.call_args[0]
+    assert "INSERT INTO [despachos_camiones]" in sql
+    assert "SCOPE_IDENTITY()" in sql
+    assert params == ("AB123CD", 48, t_in, t_out, 1)
+
+
+def test_delete_stay(monkeypatch):
+    cursor = MagicMock()
+    _mock_connect(monkeypatch, cursor)
+    repo = DashboardRepository("Driver=ODBC;Server=localhost;")
+
+    cursor.rowcount = 1
+    assert repo.delete_stay(7) is True
+    sql, params = cursor.execute.call_args[0]
+    assert "DELETE FROM [despachos_camiones]" in sql
+    assert params == (7,)
+
+    cursor.rowcount = 0
+    assert repo.delete_stay(999) is False
